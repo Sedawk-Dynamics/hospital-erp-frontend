@@ -17,6 +17,7 @@
 import { use, useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown } from 'lucide-react';
 import {
   ArrowLeft,
   Activity,
@@ -121,7 +122,7 @@ function TopBar({
 
 }: {
   patient: Patient;
-  visitId?:string | null;
+  visitId?: string | null;
   onBack: () => void;
   onOrderLab: () => void;
   onOrderImaging: () => void;
@@ -129,10 +130,10 @@ function TopBar({
   canOrder: boolean;
   isEditing: boolean;
   onCancelEdit?: () => void;
-  isRecording:boolean;
-  isProcessing:boolean;
-  handleStartRecording:()=>void,
-  handleStopRecording:()=>void
+  isRecording: boolean;
+  isProcessing: boolean;
+  handleStartRecording: () => void,
+  handleStopRecording: () => void
 
 }) {
   const initials =
@@ -350,6 +351,8 @@ function SidebarCard({
   icon: Icon,
   accent = 'border-primary',
   iconAccent = 'text-primary',
+  bg = 'bg-surface-container-lowest',
+  onDark = false,
   children,
   trailing,
 }: {
@@ -357,18 +360,22 @@ function SidebarCard({
   icon: React.ElementType;
   accent?: string;
   iconAccent?: string;
+  bg?: string;
+  onDark?: boolean;
   children: React.ReactNode;
   trailing?: React.ReactNode;
 }) {
   return (
     <section
       className={cn(
-        'rounded-xl bg-surface-container-lowest shadow-sanctuary border-l-4 p-3',
+        'rounded-xl shadow-sanctuary border-l-4 p-3',
+        bg,
         accent,
+        onDark && 'text-white',
       )}
     >
       <div className="flex items-center gap-2 mb-2">
-        <Icon className={cn('h-3.5 w-3.5', iconAccent)} />
+        <Icon className={cn('h-3.5 w-3.5', onDark ? 'text-white' : iconAccent)} />
         <h3 className="font-headline text-xs font-bold uppercase tracking-wide">{title}</h3>
         {trailing && <span className="ml-auto">{trailing}</span>}
       </div>
@@ -383,10 +390,12 @@ function VitalsSidebar({
   patientId,
   appointmentId,
   visitId,
+  horizontal = false,
 }: {
   patientId: string;
   appointmentId?: string | null;
   visitId?: string | null;
+  horizontal?: boolean;
 }) {
   const { data: latestResp, isLoading } = useLatestVitalsNurse(patientId);
   const [tempUnit, setTempUnit] = useTemperatureUnit();
@@ -417,7 +426,10 @@ function VitalsSidebar({
         <button
           type="button"
           onClick={() => setRecordOpen(true)}
-          className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/10"
+          className={cn(
+            'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold',
+            horizontal ? 'text-white hover:bg-white/15' : 'text-primary hover:bg-primary/10',
+          )}
         >
           <Plus className="h-3 w-3" /> Record
         </button>
@@ -564,15 +576,27 @@ function VitalsSidebar({
     <SidebarCard
       title="Vitals"
       icon={Activity}
+      bg={horizontal ? 'bg-primary' : undefined}
+      onDark={horizontal}
       trailing={
         <span className="flex items-center gap-1.5">
           {abnormalCount > 0 && (
-            <span className="rounded-full bg-error/10 px-1.5 py-0.5 text-[9px] font-bold normal-case tracking-normal text-error">
+            <span
+              className={cn(
+                'rounded-full px-1.5 py-0.5 text-[9px] font-bold normal-case tracking-normal',
+                horizontal ? 'bg-white/20 text-white' : 'bg-error/10 text-error',
+              )}
+            >
               {abnormalCount} abnormal
             </span>
           )}
           {v.recordedAt && (
-            <span className="text-[9px] text-muted-foreground font-normal normal-case tracking-normal">
+            <span
+              className={cn(
+                'text-[9px] font-normal normal-case tracking-normal',
+                horizontal ? 'text-white/80' : 'text-muted-foreground',
+              )}
+            >
               {formatDateTimeAmPm(v.recordedAt)}
             </span>
           )}
@@ -580,7 +604,10 @@ function VitalsSidebar({
             <button
               type="button"
               onClick={() => setAmendOpen(true)}
-              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-secondary hover:bg-secondary/10"
+              className={cn(
+                'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold',
+                horizontal ? 'text-white hover:bg-white/15' : 'text-secondary hover:bg-secondary/10',
+              )}
               title="Correct this reading — the original is kept and the change is attributed to you"
             >
               <PencilLine className="h-3 w-3" /> Amend
@@ -594,7 +621,12 @@ function VitalsSidebar({
           corrected value that looks identical to an original is exactly what
           QA flagged — the doctor's number silently standing in for the
           nurse's. */}
-      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+      <div
+        className={cn(
+          'mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]',
+          horizontal ? 'text-white/80' : 'text-muted-foreground',
+        )}
+      >
         {v.recorder && (
           <span>
             Recorded by {v.recorder.firstName} {v.recorder.lastName ?? ''}
@@ -622,6 +654,36 @@ function VitalsSidebar({
       )}
       {rows.length === 0 ? (
         <p className="text-[11px] text-muted-foreground italic">No numeric vitals on record.</p>
+      ) : horizontal ? (
+        // Horizontal strip — each vital as a compact cell in a responsive row.
+        <div className="flex flex-wrap gap-2">
+          {rows.map((t, i) => (
+            <div
+              key={i}
+              className={cn(
+                'flex min-w-[88px] flex-1 flex-col gap-0.5 rounded-lg border bg-white px-3 py-2',
+                t.abnormal ? 'border-error/40' : 'border-outline-variant/40',
+              )}
+            >
+              <span className="font-label flex items-center gap-1 text-[9px] uppercase tracking-widest text-on-surface-variant">
+                {t.label}
+                {t.abnormal && <AlertTriangle className="h-3 w-3 text-error" />}
+              </span>
+              <span className="flex items-baseline gap-1">
+                {t.vitalKey ? (
+                  <VitalValue
+                    vitalKey={t.vitalKey}
+                    value={t.raw}
+                    className={cn('text-sm font-bold', !t.abnormal && t.accent)}
+                  />
+                ) : (
+                  <span className={cn('text-sm font-bold', t.accent)}>{String(t.value)}</span>
+                )}
+                <span className="text-[9px] text-muted-foreground">{t.unit}</span>
+              </span>
+            </div>
+          ))}
+        </div>
       ) : (
         <ul className="divide-y divide-outline-variant/30">
           {rows.map((t, i) => (
@@ -953,9 +1015,10 @@ export default function PatientConsultationPage({
   const summaryRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
   const appointmentId = searchParams.get('appointmentId');
-  const [isrecording,setIsRecording]=useState<boolean>(false);
-  const [audioUrl,setAudioUrl]=useState<string>('');
-  const [transcript,setTranscript]=useState<TranscriptSections | null>(null);
+  const [isrecording, setIsRecording] = useState<boolean>(false);
+  const [audioUrl, setAudioUrl] = useState<string>('');
+  const [transcript, setTranscript] = useState<TranscriptSections | null>(null);
+  const [consultCollapsed, setConsultCollapsed] = useState(false);
   const [clinicalOpen, setClinicalOpen] = useState(false);
   const [activeClinical, setActiveClinical] = useState<
     'medications' | 'history' | 'investigations' | 'drugs' | 'files' | null
@@ -964,15 +1027,15 @@ export default function PatientConsultationPage({
   const [imagingDialogOpen, setImagingDialogOpen] = useState(false);
   const [admissionRequestOpen, setAdmissionRequestOpen] = useState(false);
   const [amendmentOpen, setAmendmentOpen] = useState(false);
-  const mediaRecorderRef=useRef<MediaRecorder | null>(null);
-  const audioChunkRef=useRef<Blob[]>([])
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunkRef = useRef<Blob[]>([])
 
   const openClinical = (key: 'medications' | 'history' | 'investigations' | 'drugs' | 'files') => {
     setActiveClinical(key);
     setClinicalOpen(true);
   };
 
-  const {mutateAsync:transcribe,isPending}=useTranscribe();
+  const { mutateAsync: transcribe, isPending } = useTranscribe();
 
   const { data: patient, isLoading: patientLoading } = usePatientDetail(patientId);
 
@@ -1153,26 +1216,26 @@ export default function PatientConsultationPage({
   };
 
 
-  const handleStartRecording=async()=>{
-    audioChunkRef.current=[];
+  const handleStartRecording = async () => {
+    audioChunkRef.current = [];
     try {
-      const microphoneAccess=await navigator.mediaDevices.getUserMedia({audio:true});
-      const audioRecorder=new MediaRecorder(microphoneAccess);
-      mediaRecorderRef.current=audioRecorder;
+      const microphoneAccess = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const audioRecorder = new MediaRecorder(microphoneAccess);
+      mediaRecorderRef.current = audioRecorder;
 
-      audioRecorder.ondataavailable=(e)=>{
-        if(e.data.size>0){
+      audioRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
           audioChunkRef.current.push(e.data);
         }
       }
-      
-      audioRecorder.onstop=async()=>{
-        const audioBlob=new Blob(audioChunkRef.current,{type:'audio/webm'});
+
+      audioRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunkRef.current, { type: 'audio/webm' });
         console.log('[rec] onstop — blob size:', audioBlob.size, 'type:', audioBlob.type);
         setAudioUrl(URL.createObjectURL(audioBlob));
         try {
           console.log('[rec] sending to /transcribe…');
-          const text=await transcribe({audio:audioBlob});
+          const text = await transcribe({ audio: audioBlob });
           console.log('[rec] transcribe response:', text);
           setTranscript(text);
         } catch (err) {
@@ -1189,16 +1252,16 @@ export default function PatientConsultationPage({
     }
   }
 
-  const handleStopRecording=async()=>{
-    if(mediaRecorderRef.current && isrecording){
+  const handleStopRecording = async () => {
+    if (mediaRecorderRef.current && isrecording) {
       mediaRecorderRef.current.stop();
-      mediaRecorderRef.current.stream.getTracks().forEach(a=>a.stop());
+      mediaRecorderRef.current.stream.getTracks().forEach(a => a.stop());
       setIsRecording(false);
     }
   }
-  
+
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background w-full">
       <TopBar
         isRecording={isrecording}
         isProcessing={isPending}
@@ -1246,7 +1309,7 @@ export default function PatientConsultationPage({
       )} */}
 
       <div className="px-4 py-4 lg:px-6">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="space-y-4 min-w-0 lg:col-span-4">
             <PatientSafetyBanner patientId={patient.id} />
 
@@ -1271,8 +1334,23 @@ export default function PatientConsultationPage({
             )}
 
             {/* Clinical Record quick cards */}
+            <div className="sticky top-23 z-30">
+              <VitalsSidebar
+                patientId={patient.id}
+                appointmentId={appointmentId}
+                visitId={activeVisitId}
+                horizontal
+              />
+            </div>
+            <div className='grid grid-cols-2 gap-4 '>
+              <FamilyHistorySidebar patientId={patient.id} />
+              <AllergiesSidebar patient={patient} />
+            </div>
             <section>
+
+
               <div className="flex items-center justify-between mb-3">
+
                 <div className="flex items-center gap-2">
                   <Stethoscope className="h-4 w-4 text-primary" />
                   <h2 className="font-headline text-sm font-bold">Clinical Record</h2>
@@ -1323,10 +1401,22 @@ export default function PatientConsultationPage({
             {/* Nursing Forms — read-only summary captured by the nursing team */}
             <NursingFormsPanel patientId={patient.id} />
 
+            <NursingNotesSidebar patientId={patient.id} visitId={activeVisitId ?? null} />
+
+
+
+            {/* Vitals — horizontal strip above the active consultation */}
+
+
             {/* Active consultation form */}
             {showForm ? (
-              <section className="overflow-hidden rounded-xl bg-surface-container-lowest shadow-sanctuary border-l-4 border-primary">
-                <div className="flex items-center gap-3 border-b border-outline-variant/30 px-5 py-3">
+              <section className="overflow-hidden rounded-xl bg-slate-50 shadow-sanctuary border-l-4 border-primary">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setConsultCollapsed((v) => !v)}
+                  className="flex cursor-pointer select-none items-center gap-3 border-b border-outline-variant/30 px-5 py-3 transition-colors hover:bg-slate-50"
+                >
                   <div className="p-2 bg-primary/10 rounded-lg text-primary">
                     <Stethoscope className="h-4 w-4" />
                   </div>
@@ -1344,16 +1434,22 @@ export default function PatientConsultationPage({
                     <button
                       type="button"
                       className="inline-flex items-center gap-1 rounded-full bg-surface-container-high text-on-surface-variant hover:bg-primary/10 hover:text-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
-                      onClick={() => setAmendmentOpen(true)}
+                      onClick={(e) => { e.stopPropagation(); setAmendmentOpen(true); }}
                     >
                       <History className="h-2.5 w-2.5" />
                       {latestNote._count.amendments} amendment
                       {latestNote._count.amendments === 1 ? '' : 's'}
                     </button>
                   ) : null}
+                  <ChevronDown
+                    className={cn(
+                      'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+                      consultCollapsed && '-rotate-90',
+                    )}
+                  />
                 </div>
 
-                {prefillIsLoading ? (
+                {!consultCollapsed && (prefillIsLoading ? (
                   <div className="flex items-center justify-center py-20">
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
                     <span className="ml-2 text-sm text-muted-foreground">
@@ -1368,10 +1464,10 @@ export default function PatientConsultationPage({
                     <p className="text-amber-800 mt-1 text-xs">
                       {prefillError
                         ? (prefillError as any)?.response?.data?.message ||
-                          (prefillError as Error).message ||
-                          'The server returned an error.'
+                        (prefillError as Error).message ||
+                        'The server returned an error.'
                         : prefillReason ||
-                          'There is no saved progress note linked to this appointment yet — there is nothing to edit.'}
+                        'There is no saved progress note linked to this appointment yet — there is nothing to edit.'}
                     </p>
                     <div className="mt-3 flex gap-2">
                       <Button size="sm" variant="outline" onClick={cancelEdit}>
@@ -1386,7 +1482,7 @@ export default function PatientConsultationPage({
                   <div className="px-5 py-4">
                     <PrescriptionPad
                       key={isEditing ? `edit-${prefill?.visitId}` : 'new'}
-                      transcript={transcript?transcript:null}
+                      transcript={transcript ? transcript : null}
                       patientId={patient.id}
                       patientName={fullName(patient, 'Patient')}
                       patientAge={patient.dateOfBirth ? calculateAge(patient.dateOfBirth) : undefined}
@@ -1414,15 +1510,15 @@ export default function PatientConsultationPage({
                       editMode={
                         isEditing && prefill?.visitId
                           ? {
-                              visitId: prefill.visitId,
-                              progressNoteId: prefill.progressNoteId,
-                              prescriptionId: prefill.prescriptionId,
-                            }
+                            visitId: prefill.visitId,
+                            progressNoteId: prefill.progressNoteId,
+                            prescriptionId: prefill.prescriptionId,
+                          }
                           : undefined
                       }
                     />
                   </div>
-                )}
+                ))}
               </section>
             ) : null}
 
@@ -1448,14 +1544,8 @@ export default function PatientConsultationPage({
           </div>
           <aside className="lg:col-span-1 print:hidden">
             <div className="space-y-3">
-              <VitalsSidebar
-                patientId={patient.id}
-                appointmentId={appointmentId}
-                visitId={activeVisitId}
-              />
-              <NursingNotesSidebar patientId={patient.id} visitId={activeVisitId ?? null} />
-              <FamilyHistorySidebar patientId={patient.id} />
-              <AllergiesSidebar patient={patient} />
+
+
             </div>
           </aside>
         </div>

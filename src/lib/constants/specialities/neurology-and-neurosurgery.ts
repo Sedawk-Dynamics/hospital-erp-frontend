@@ -5,7 +5,7 @@ export const neurologyNeurosurgery: SpecialtyCategories = {
     {
       heading: 'Hyperacute Code Stroke Clock & IV Thrombolysis (≤4.5h)',
       inputs: [
-        { key: 'lastKnownWell', label: 'Last Known Well (ago)', type: 'number', unit: 'h' },
+        { key: 'lastKnownWell', label: 'Last Known Well (Hours ago)', type: 'number', unit: 'hrs' },
         { key: 'doorToNcct', label: 'Door-to-NCCT', type: 'number', unit: 'mins' },
         { key: 'doorToNeedle', label: 'Door-to-Needle', type: 'number', unit: 'mins' },
         { key: 'ncctAspects', label: 'NCCT ASPECTS (0–10)', type: 'number', min: 0, max: 10 },
@@ -27,12 +27,12 @@ export const neurologyNeurosurgery: SpecialtyCategories = {
           unit: 'mg',
           auto: true,
         },
-        {
+        /* {
           key: 'windowEligibility',
           label: 'Window Eligibility',
           type: 'skeleton',
           auto: true,
-        },
+        }, */
       ],
     },
     {
@@ -178,6 +178,7 @@ export const neurologyNeurosurgery: SpecialtyCategories = {
               type: 'select',
               options: ['5', '4+', '4', '4−', '3', '2', '1', '0'],
             },
+            { key: 'lateralization', label: 'Lateralization', type: 'text', auto: true },
           ],
         },
         {
