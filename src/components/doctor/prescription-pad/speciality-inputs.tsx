@@ -68,21 +68,17 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
     }
   }, [fetchData]);
 
-  useEffect(() => {
-    const compute = SPECIALTY_COMPUTE[speciality];
-    if (!compute) return;
 
-    const updates: Record<string, unknown> = {};
-    for (const key of Object.keys(compute)) {
-      const out = compute[key](values);
-      if (out !== undefined) updates[key] = out; // undefined = leave field untouched
+  useEffect(()=>{
+    const specialityCalculated=SPECIALTY_COMPUTE[speciality];
+    const update:Record<string,unknown>={};
+
+    for (const a of Object.keys(specialityCalculated ?? {})) {
+      update[a]=specialityCalculated[a](values);
     }
-    // Compare by value, not reference, so `{value,unit}` results don't loop forever.
-    const changed = Object.keys(updates).some(
-      (k) => JSON.stringify(values[k]) !== JSON.stringify(updates[k]),
-    );
-    if (changed) setValues((prev) => ({ ...prev, ...updates }));
-  }, [values, speciality]);
+    const changed = Object.keys(update).some((a) => values[a] !== update[a]);
+    if (changed) setValues((prev) => ({ ...prev, ...update }));
+  },[values,speciality])
 
   return (
     <div className="overflow-hidden rounded-xl border border-primary/20 bg-primary/5">
