@@ -169,6 +169,7 @@ export function AiChatPanel({
           className="min-h-[40px] max-h-32 resize-none"
         />
 
+        {/* AI model selector — temporarily disabled (MedGemma hosting WIP)
         <DropdownMenu open={modelMenuOpen} onOpenChange={setModelMenuOpen}>
           <DropdownMenuTrigger
             disabled={disabled || pending}
@@ -212,6 +213,7 @@ export function AiChatPanel({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        */}
 
         <Button
           onClick={submit}

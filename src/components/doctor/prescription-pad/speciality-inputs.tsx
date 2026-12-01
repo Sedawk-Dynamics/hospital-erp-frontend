@@ -179,7 +179,7 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
                   </div>
                 )}
                 {otherInputs.length > 0 && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                     {otherInputs.map((field) => (
                       <SpecialtyFieldInput
                         key={field.key}
@@ -436,7 +436,10 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
       />
     );
 
-  const alert = FIELD_ALERT[field.key]?.(field.unit ? (value as { value?: unknown } | undefined)?.value : value);
+  const alert = FIELD_ALERT[field.key]?.(
+    field.unit ? (value as { value?: unknown } | undefined)?.value : value,
+    values,
+  );
 
   return (
     <div className={cn('grid gap-1', field.type === 'multiselect' && 'col-span-full')}>

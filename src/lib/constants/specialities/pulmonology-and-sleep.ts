@@ -8,20 +8,26 @@ export const pulmonologySleep: SpecialtyCategories = {
         { key: 'fvcPredicted', label: 'FVC — Predicted', type: 'number', unit: 'L' },
         { key: 'fvcPreBd', label: 'FVC — Pre-BD', type: 'number', unit: 'L' },
         { key: 'fvcPostBd', label: 'FVC — Post-BD', type: 'number', unit: 'L' },
+        { key: 'fvcPctPredicted', label: 'FVC — % Predicted (%)', type: 'number', auto: true },
+
         { key: 'fev1Predicted', label: 'FEV₁ — Predicted', type: 'number', unit: 'L' },
         { key: 'fev1PreBd', label: 'FEV₁ — Pre-BD', type: 'number', unit: 'L' },
         { key: 'fev1PostBd', label: 'FEV₁ — Post-BD', type: 'number', unit: 'L' },
+        { key: 'fev1PctPredicted', label: 'FEV₁ — % Predicted (%)', type: 'number', auto: true },
+        { key: 'fev1DeltaMl', label: 'ΔFEV₁ (Post − Pre) (mL)', type: 'number', auto: true },
+        { key: 'fev1DeltaPct', label: 'ΔFEV₁ (Post − Pre) (%)', type: 'number', auto: true },
+
+        { key: 'fev1FvcRatioPredicted', label: 'FEV₁/FVC Ratio (Predicted) (%)', type: 'number', auto: true },
+        { key: 'fev1FvcRatioPreBd', label: 'FEV₁/FVC Ratio (Pre-BD) (%)', type: 'number', auto: true },
+        { key: 'fev1FvcRatioPostBd', label: 'FEV₁/FVC Ratio (Post-BD) (%)', type: 'number', auto: true },
+
         { key: 'pefrPredicted', label: 'PEFR — Predicted', type: 'number', unit: 'L/min' },
         { key: 'pefrPreBd', label: 'PEFR — Pre-BD', type: 'number', unit: 'L/min' },
         { key: 'pefrPostBd', label: 'PEFR — Post-BD', type: 'number', unit: 'L/min' },
-        { key: 'fev1FvcRatio', label: 'FEV₁/FVC Ratio', type: 'number', unit: '%', auto: true },
-        {
-          key: 'spirometryInterpretation',
-          label: 'Reversibility & Pattern',
-          type: 'text',
-          auto: true,
-        },
-      ],
+        { key: 'pefrChange', label: 'PEFR Change (Post − Pre) (L/min)', type: 'number', auto: true },
+
+/*         { key: 'spirometryInterpretation', label: 'Reversibility & Pattern', type: 'text', auto: true },
+ */      ],
     },
     {
       heading: 'DLCO Gas Transfer & Body Plethysmography Lung Volumes',
@@ -31,7 +37,7 @@ export const pulmonologySleep: SpecialtyCategories = {
         { key: 'tlcPercent', label: 'TLC (% Predicted)', type: 'number', unit: '%' },
         { key: 'tlcAbsolute', label: 'TLC Absolute', type: 'number', unit: 'L' },
         { key: 'residualVolume', label: 'Residual Volume RV', type: 'number', unit: 'L' },
-        { key: 'rvTlcRatio', label: 'RV/TLC Ratio', type: 'number', unit: '%', auto: true },
+        { key: 'rvTlcRatio', label: 'RV/TLC Ratio (%)', type: 'number', auto: true },
       ],
     },
     {
@@ -43,7 +49,7 @@ export const pulmonologySleep: SpecialtyCategories = {
         { key: 'distanceWalked', label: 'Distance Walked', type: 'number', unit: 'm' },
         { key: 'supplementalO2', label: 'Supplemental O₂', type: 'number', unit: 'L/min' },
         { key: 'peakBorg', label: 'Peak Borg Dyspnea (0–10)', type: 'number', min: 0, max: 10 },
-        { key: 'desatDrop', label: 'Desaturation Drop', type: 'number', unit: '%', auto: true },
+        { key: 'desatDrop', label: 'Desaturation Drop (%)', type: 'number', auto: true },
       ],
     },
   ],
@@ -189,6 +195,7 @@ export const pulmonologySleep: SpecialtyCategories = {
           options: ['0', '1', '2', '3'],
         },
         { key: 'essOverride', label: 'Direct ESS Override', type: 'number', min: 0, max: 24 },
+        { key: 'essTotal', label: 'ESS Total (/24)', type: 'text', auto: true },
       ],
     },
     {
@@ -204,7 +211,7 @@ export const pulmonologySleep: SpecialtyCategories = {
         { key: 'stageN2', label: 'N2 (% of TST)', type: 'number', unit: '%' },
         { key: 'stageN3', label: 'N3 SWS (% of TST)', type: 'number', unit: '%' },
         { key: 'stageRem', label: 'REM (% of TST)', type: 'number', unit: '%' },
-        { key: 'stageSum', label: 'Stage Sum', type: 'number', unit: '%', auto: true },
+        { key: 'stageSum', label: 'Stage Sum (%)', type: 'number', auto: true },
       ],
     },
     {
@@ -299,12 +306,15 @@ export const pulmonologySleep: SpecialtyCategories = {
         { key: 'fluidLdh', label: 'Fluid LDH', type: 'number', unit: 'U/L' },
         { key: 'serumLdh', label: 'Serum LDH', type: 'number', unit: 'U/L' },
         { key: 'serumLdhUln', label: 'Serum LDH Lab ULN', type: 'number', unit: 'U/L' },
+        { key: 'proteinRatio', label: 'Protein Ratio (Fluid/Serum)', type: 'number', auto: true },
+        { key: 'ldhRatio', label: 'LDH Ratio (Fluid/Serum)', type: 'number', auto: true },
         {
           key: 'lightsCriteriaResult',
           label: "Light's Criteria — Exudate vs Transudate",
           type: 'text',
           auto: true,
         },
+        { key: 'pleuralInterpretation', label: 'Interpretation', type: 'text', auto: true },
       ],
     },
     {
