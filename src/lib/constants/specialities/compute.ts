@@ -142,6 +142,45 @@ export const FIELD_ALERT: Record<string, FieldAlertFn> = {
       tone: 'amber',
     };
   },
+  bbpsTotal: (value) => {
+    if (value === '' || value === null || value === undefined) return null;
+    const s = Number(value);
+    if (Number.isNaN(s)) return null;
+    if (s >= 6) return { text: 'BBPS ≥6: Adequate preparation.', tone: 'green' };
+    return { text: 'BBPS <6: Inadequate — Repeat colonoscopy.', tone: 'red' };
+  },
+  bisapTotal: (value) => {
+    if (value === '' || value === null || value === undefined) return null;
+    const s = Number(value);
+    if (Number.isNaN(s) || s < 3) return null;
+    return { text: 'BISAP ≥3: High risk — mortality rises sharply; consider HDU/ICU.', tone: 'red' };
+  },
+  caPo4Product: (value) => {
+    if (value === '' || value === null || value === undefined) return null;
+    const p = Number(value);
+    if (Number.isNaN(p) || p < 55) return null;
+    return { text: 'Ca×PO₄ ≥55 mg²/dL²: High risk of metastatic/vascular calcification.', tone: 'red' };
+  },
+  qtcBazett: (v) => {
+    if (v === '' || v === null || v === undefined) return null;
+    const q = Number(v);
+    if (Number.isNaN(q)) return null;
+    if (q >= 500) return { text: 'QTc ≥500 ms: Prolonged — Torsades risk. Review QT-prolonging drugs & electrolytes.', tone: 'red' };
+    if (q >= 460) return { text: 'QTc 460–499 ms: Borderline prolonged.', tone: 'amber' };
+    return null;
+  },
+  nasScore: (value) => {
+    if (value === '' || value === null || value === undefined) return null;
+    const s = Number(value);
+    if (Number.isNaN(s)) return null;
+    if (s >= 5) return { text: 'NAS ≥5: Definite MASH (steatohepatitis).', tone: 'red' };
+    if (s >= 3) return { text: 'NAS 3–4: Borderline MASH.', tone: 'amber' };
+    return { text: 'NAS <3: Non-MASH.', tone: 'green' };
+  },
+  adverseNone: (value) => {
+    if (Boolean(value)) return null; // "None (Uneventful)" confirmed → no alert
+    return { text: '⚠ Adverse event — document the incident unless uneventful is confirmed.', tone: 'red' };
+  },
   gbsScore: (value) => {
     if (value === '' || value === null || value === undefined) return null;
     const s = Number(value);
@@ -434,6 +473,173 @@ export const SPECIALTY_COMPUTE: SpecialtyComputeMap = {
       if (Number.isNaN(post) || Number.isNaN(pre)) return '';
       return post - pre;
     },
-    
+
+  },
+  nephrology_dialysis: {
+    acrStage: (v) => {
+      const acr = Number(unwrap(v.spotUrineAcr));
+      if (Number.isNaN(acr) || String(unwrap(v.spotUrineAcr) ?? '') === '') return '';
+      if (acr < 30) return 'A1 (<30 mg/g) — Normal to mildly increased';
+      if (acr <= 300) return 'A2 (30–300 mg/g) — Moderately increased';
+      return 'A3 (>300 mg/g) — Severely increased';
+    },
+    fenaPercent: (v) => {
+      const uNa = Number(unwrap(v.urineNa));
+      const sCr = Number(unwrap(v.serumCreatinine));
+      const sNa = Number(unwrap(v.serumNa));
+      const uCr = Number(unwrap(v.urineCr));
+      if (
+        Number.isNaN(uNa) || Number.isNaN(sCr) || Number.isNaN(sNa) || Number.isNaN(uCr) ||
+        sNa <= 0 || uCr <= 0
+      )
+        return '';
+      const fena = ((uNa * sCr) / (sNa * uCr)) * 100;
+      const label = fena < 1 ? 'Pre-renal' : fena <= 2 ? 'Indeterminate' : 'ATN (intrinsic)';
+      return `${fena.toFixed(1)}% — ${label}`;
+    },
+    caPo4Product: (v) => {
+      const ca = Number(unwrap(v.calcium));
+      const po4 = Number(unwrap(v.phosphate));
+      if (Number.isNaN(ca) || Number.isNaN(po4)) return '';
+      return +(ca * po4).toFixed(1);
+    },
+  },
+  cardiology_cath_lab: {
+    hfPhenotype: (v) => {
+      const lvef = Number(unwrap(v.lvef));
+      if (Number.isNaN(lvef) || String(unwrap(v.lvef) ?? '') === '') return '';
+      if (lvef <= 40) return 'HFrEF (reduced EF)';
+      if (lvef <= 49) return 'HFmrEF (mildly reduced EF)';
+      return 'HFpEF (preserved EF)';
+    },
+    // QTc (Bazett) = QT ÷ √RR, RR = 60 ÷ HR (seconds).
+    qtcBazett: (v) => {
+      const qt = Number(unwrap(v.qtUncorrected));
+      const hr = Number(unwrap(v.ventricularRate));
+      if (Number.isNaN(qt) || Number.isNaN(hr) || hr <= 0 || qt <= 0) return '';
+      const rr = 60 / hr;
+      return Math.round(qt / Math.sqrt(rr));
+    },
+  },
+  orthopedics_traumatology: {
+    hhsTotal: (v) => {
+      const pain = Number(unwrap(v.hhsPain)) || 0;
+      const gait = Number(unwrap(v.hhsGaitFunction)) || 0;
+      const deformity = Number(unwrap(v.hhsDeformityRom)) || 0;
+      return pain + gait + deformity;
+    },
+    koosMean: (v) => {
+      const pain= Number(unwrap(v.koosPain)) || 0;
+      const symptoms = Number(unwrap(v.koosSymptoms)) || 0;
+      const adl = Number(unwrap(v.koosAdl)) || 0;
+      const sportRec = Number(unwrap(v.koosSportRec)) || 0;
+      const qol = Number(unwrap(v.koosQol)) || 0;
+      if (
+        Number.isNaN(pain) ||
+        Number.isNaN(symptoms) ||
+        Number.isNaN(adl) ||
+        Number.isNaN(sportRec) ||
+        Number.isNaN(qol)
+      )
+        return '';  
+        return (pain + symptoms + adl + sportRec + qol) / 5;
+    },
+    hssTotal: (v) => {
+      const pain = Number(unwrap(v.hssPain)) || 0;
+      const func = Number(unwrap(v.hssFunction)) || 0;
+      const rom = Number(unwrap(v.hssRom)) || 0;
+      const strength = Number(unwrap(v.hssMuscleStrength)) || 0;
+      const flexion = Number(unwrap(v.hssFlexionDeformity)) || 0;
+      const instability = Number(unwrap(v.hssInstability)) || 0;
+      const deductions = Number(unwrap(v.hssDeductions)) || 0;
+      return pain + func + rom + strength + flexion + instability - deductions;
+    },
+    ghoissTotal: (v) => {
+      const skin = Number(unwrap(v.ghoissCoveringSkin)) || 0;
+      const skeletal = Number(unwrap(v.ghoissSkeletalStructures)) || 0;
+      const musculo = Number(unwrap(v.ghoissMusculotendinous)) || 0;
+      const comorbid = Number(unwrap(v.ghoissComorbidFactors)) || 0;
+      return skin + skeletal + musculo + comorbid;
+    },
+    goldenHourElapsed: (v) => {
+      const injury = new Date(String(unwrap(v.timeOfInjury) ?? ''));
+      const presentation = new Date(String(unwrap(v.edPresentationTime) ?? ''));
+      if (Number.isNaN(injury.getTime()) || Number.isNaN(presentation.getTime())) return '';
+      const minutes = (presentation.getTime() - injury.getTime()) / 60000;
+      if (minutes <= 60) return 'Within Golden Hour (≤60 min)';
+      if (minutes <= 360) return '1–6 h';
+      return 'Delayed (>6 h)';
+    },
+  },
+  gastroenterology_liver: {
+    nasScore: (v) => {
+      const keys = ['steatosis', 'lobularInflammation', 'ballooning'];
+      if (keys.every((k) => String(unwrap(v[k]) ?? '') === '')) return '';
+      return keys.reduce((sum, k) => sum + (Number(unwrap(v[k])) || 0), 0);
+    },
+    bisapTotal: (v) => {
+      const keys = ['bisapBun', 'bisapMentalStatus', 'bisapSirs', 'bisapAge', 'bisapPleuralEffusion'];
+      return keys.filter((k) => Boolean(unwrap(v[k]))).length;
+    },
+    ctpScore: (v) => {
+      const bili = Number(unwrap(v.totalBilirubin));
+      const alb = Number(unwrap(v.serumAlbumin));
+      const inr = Number(unwrap(v.ptInr));
+      const ascites = String(unwrap(v.ascitesGrade) ?? '');
+      const he = String(unwrap(v.hepaticEncephalopathy) ?? '');
+      if (Number.isNaN(bili) || Number.isNaN(alb) || Number.isNaN(inr) || !ascites || !he) return '';
+
+      const biliPts = bili < 2 ? 1 : bili <= 3 ? 2 : 3;
+      const albPts = alb > 3.5 ? 1 : alb >= 2.8 ? 2 : 3;
+      const inrPts = inr < 1.7 ? 1 : inr <= 2.3 ? 2 : 3;
+      const ascitesPts = ascites === 'Absent' ? 1 : ascites.includes('Grade 3') ? 3 : 2;
+      const hePts = he === 'Grade 0' ? 1 : he === 'Grade I' || he === 'Grade II' ? 2 : 3;
+
+      const score = biliPts + albPts + inrPts + ascitesPts + hePts;
+      const cls = score <= 6 ? 'A' : score <= 9 ? 'B' : 'C';
+      return `${score} / 15 — Class ${cls}`;
+    },
+    fib4: (v) => {
+      const age = Number(unwrap(v.age));
+      const ast = Number(unwrap(v.ast));
+      const alt = Number(unwrap(v.alt));
+      const platelets = Number(unwrap(v.platelets));
+      if (
+        Number.isNaN(age) || Number.isNaN(ast) || Number.isNaN(alt) || Number.isNaN(platelets) ||
+        platelets <= 0 || alt <= 0
+      )
+        return '';
+      return +((age * ast) / (platelets * Math.sqrt(alt))).toFixed(2);
+    },
+    meldNa: (v) => {
+      let bili = Number(unwrap(v.totalBilirubin));
+      let inr = Number(unwrap(v.ptInr));
+      let creat = Number(unwrap(v.creatinine));
+      let na = Number(unwrap(v.serumNa));
+      if (Number.isNaN(bili) || Number.isNaN(inr) || Number.isNaN(creat)) return '';
+
+      // Clamp per MELD-Na rules.
+      if (bili < 1) bili = 1;
+      if (inr < 1) inr = 1;
+      if (creat < 1) creat = 1;
+      if (creat > 4) creat = 4;
+
+      let meld = 3.78 * Math.log(bili) + 11.2 * Math.log(inr) + 9.57 * Math.log(creat) + 6.43;
+
+      // Sodium correction applies only when MELD > 11.
+      if (meld > 11 && !Number.isNaN(na)) {
+        if (na < 125) na = 125;
+        if (na > 137) na = 137;
+        meld = meld + 1.32 * (137 - na) - 0.033 * meld * (137 - na);
+      }
+
+      return Math.round(meld);
+    },
+    bbpsTotal: (v) => {
+      const right = Number(unwrap(v.bbpsRight)) || 0;
+      const transverse = Number(unwrap(v.bbpsTransverse)) || 0;
+      const left = Number(unwrap(v.bbpsLeft)) || 0;
+      return right + transverse + left;
+    },
   },
 };

@@ -36,7 +36,7 @@ export const cardiologyCathLab: SpecialtyCategories = {
             'Diffuse ST-Depression + aVR (Left Main/TVD)',
           ],
         },
-        { key: 'qtcBazett', label: 'QTc Bazett', type: 'number', unit: 'ms', auto: true },
+        { key: 'qtcBazett', label: 'QTc Bazett (ms)', type: 'number', auto: true },
       ],
     },
   ],
@@ -92,6 +92,7 @@ export const cardiologyCathLab: SpecialtyCategories = {
           type: 'number',
           unit: 'mg/dL',
         },
+        { key: 'mehranCin', label: 'Mehran CIN Risk Score', type: 'number' },
         { key: 'coronaryTreeSummary', label: 'Coronary Tree & Lesion Summary', type: 'text' },
         {
           key: 'stentLog',

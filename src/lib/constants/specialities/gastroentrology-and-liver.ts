@@ -185,6 +185,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
     {
       heading: 'MELD-Na, Child-Turcotte-Pugh & FIB-4 Calculators',
       inputs: [
+        { key: 'age', label: 'Age', type: 'number', unit: 'yrs' },
         { key: 'totalBilirubin', label: 'Total Bilirubin', type: 'number', unit: 'mg/dL' },
         { key: 'ptInr', label: 'PT-INR', type: 'number' },
         { key: 'creatinine', label: 'Creatinine', type: 'number', unit: 'mg/dL' },
