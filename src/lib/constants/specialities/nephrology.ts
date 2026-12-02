@@ -97,7 +97,7 @@ export const nephrologyDialysis: SpecialtyCategories = {
         {
           key: 'postHdDisposition',
           label: 'Post-HD Clinical Condition & Disposition',
-          type: 'buttons',
+          type: 'select',
           options: [
             'Stable — Cleared for Discharge',
             'Extended Observation in Recovery Bay',
@@ -130,7 +130,7 @@ export const nephrologyDialysis: SpecialtyCategories = {
         {
           key: 'vascularAccessType',
           label: 'Vascular Access Assessment Type',
-          type: 'buttons',
+          type: 'select',
           options: [
             'AV Fistula',
             'AV Graft',

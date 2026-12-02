@@ -2,46 +2,46 @@ import type { SpecialtyCategories, SpecialtyCategoryLabels } from './types';
 import {
   orthopedicsTraumatology,
   orthopedicsTraumatologyLabels,
-} from './orthopedics-and-traumatology';
+} from './orthopedics';
 import {
   nephrologyDialysis,
   nephrologyDialysisLabels,
-} from './nephrology-and-dialysis';
+} from './nephrology';
 import {
   gastroenterologyLiver,
   gastroenterologyLiverLabels,
-} from './gastroentrology-and-liver';
+} from './gastroentrology';
 import {
   psychiatryMentalHealth,
   psychiatryMentalHealthLabels,
-} from './psychiatry-and-mental-health';
+} from './psychiatry';
 import {
   generalSurgeryLaparoscopy,
   generalSurgeryLaparoscopyLabels,
-} from './general-surgery-and-laparoscopy';
-import { cardiologyCathLab, cardiologyCathLabLabels } from './cardiology-and-cathlab';
+} from './general-surgery';
+import { cardiologyCathLab, cardiologyCathLabLabels } from './cardiology';
 import { oncology, oncologyLabels } from './oncology';
 import {
   diabetologyEndocrinology,
   diabetologyEndocrinologyLabels,
-} from './diabetology-and-endocrinology';
+} from './diabetology';
 import {
   neurologyNeurosurgery,
   neurologyNeurosurgeryLabels,
-} from './neurology-and-neurosurgery';
-import { pulmonologySleep, pulmonologySleepLabels } from './pulmonology-and-sleep';
+} from './neurology';
+import { pulmonologySleep, pulmonologySleepLabels } from './pulmonology';
 import {
   anesthesiologyPerioperative,
   anesthesiologyPerioperativeLabels,
-} from './anesthesiology-and-perioperative';
+} from './anesthesiology';
 import {
   pediatricsNeonatology,
   pediatricsNeonatologyLabels,
-} from './pediatrics-and-neonatology';
+} from './pediatrics';
 import {
   obstetricsGynecology,
   obstetricsGynecologyLabels,
-} from './obstetrics-and-gynecology';
+} from './obstetrics';
 
 export type {
   FieldType,

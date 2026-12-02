@@ -11,6 +11,7 @@ import {
 } from '@/lib/constants/specialities';
 import { SPECIALTY_COMPUTE, TABLE_CELL_COMPUTE, FIELD_ALERT } from '@/lib/constants/specialities/compute';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
@@ -179,7 +180,12 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
                   </div>
                 )}
                 {otherInputs.length > 0 && (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <div
+                    className="grid grid-cols-1 gap-3 sm:grid-cols-(--sp-cols)"
+                    style={{
+                      ['--sp-cols' as string]: `repeat(${Math.min(otherInputs.length, 4)}, minmax(0, 1fr))`,
+                    }}
+                  >
                     {otherInputs.map((field) => (
                       <SpecialtyFieldInput
                         key={field.key}
@@ -303,9 +309,9 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         <Label className="text-xs text-muted-foreground">{field.label}</Label>
 
         {rows.map((row, ri) => (
-          <div key={ri} className="flex items-end gap-2 rounded-lg border bg-card p-2">
+          <div key={ri} className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-2">
             {cols.map((c) => (
-              <div key={c.key} className="grid flex-1 gap-1">
+              <div key={c.key} className="grid min-w-40 flex-1 gap-1">
                 <Label className="text-[11px] text-muted-foreground">{c.label}</Label>
                 {c.auto && TABLE_CELL_COMPUTE[c.key] ? (
                   (() => {
@@ -370,7 +376,15 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
   }
 
   const control =
-    field.type === 'select' ? (
+    field.type === 'textarea' ? (
+      <Textarea
+        rows={3}
+        readOnly={field.auto}
+        className={cn('bg-white', field.auto && 'bg-muted cursor-not-allowed')}
+        value={(value as string) ?? ''}
+        onChange={(e) => setValue(field.key, e.target.value)}
+      />
+    ) : field.type === 'select' ? (
       <Select value={(value as string) || undefined} onValueChange={(v) => setValue(field.key, v)}>
         <SelectTrigger className="h-8 w-full bg-white">
           <SelectValue placeholder="Select" />
@@ -442,7 +456,15 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
   );
 
   return (
-    <div className={cn('grid gap-1', field.type === 'multiselect' && 'col-span-full')}>
+    <div
+      className={cn(
+        'grid gap-1',
+        (field.type === 'multiselect' ||
+          field.type === 'textarea' ||
+          field.type === 'skeleton') &&
+          'col-span-full',
+      )}
+    >
       <Label className="text-xs text-muted-foreground">
         {field.label}
         {field.unit ? ` (${field.unit})` : ''}
