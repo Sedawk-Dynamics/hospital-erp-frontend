@@ -99,6 +99,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
+import MccdFormDialog from '@/components/doctor/consultation-completion/mccd-form-dialog';
 
 // ── Helpers 
 
@@ -155,6 +156,7 @@ function TopBar({
   const patientName = `${patient.firstName} ${patient.lastName ?? ''}`.trim();
   const [moreActionsOpen, setMoreActionsOpen] = useState<boolean>(false);
   const [ordersOpen, setOrdersOpen] = useState<boolean>(false);
+  const [mccdform, setMccdForm] = useState<boolean>(false);
   // "Print" opens the patient's LATEST prescription as the hospital-branded PDF
   // (letterhead/accent/footer from the PDF Builder) — not the raw page.
   const { data: rxData } = usePrescriptions({ patientId: patient.id, limit: 5 });
@@ -366,7 +368,7 @@ function TopBar({
             <BedDouble className="h-4 w-4" />
             {activeAdmission ? 'Admitted' : 'Request IP'}
           </DropdownMenuItem>
-          <DropdownMenuItem >
+          <DropdownMenuItem onClick={()=>setMccdForm(!mccdform)}>
             <FileText className='w-4 h-4'/>
             MCCD Form 4
           </DropdownMenuItem>
@@ -380,6 +382,10 @@ function TopBar({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+
+        <MccdFormDialog visitId={visitId?visitId:""} patientId={patient.id} open={mccdform} onOpenChange={setMccdForm}/>
+
 
       {/* UC2: in-context patient AI assistant — opens as a right-side chat panel
           so the doctor keeps the consultation in view while asking the assistant. */}
