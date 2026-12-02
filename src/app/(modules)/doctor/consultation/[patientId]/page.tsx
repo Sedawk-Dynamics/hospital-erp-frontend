@@ -257,7 +257,7 @@ function TopBar({
         <Button
           size="sm"
           disabled
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/30 disabled:opacity-100"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-violet-400/60 bg-background px-3 text-xs font-semibold text-violet-600 animate-glow disabled:opacity-100 dark:text-violet-300"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           <span className="relative">Transcribing…</span>
@@ -267,10 +267,10 @@ function TopBar({
           size="sm"
           onClick={handleStartRecording}
           disabled={!canOrder}
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] bg-left px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/30 transition-[background-position,box-shadow] duration-500 hover:bg-right hover:shadow-lg hover:shadow-fuchsia-500/50 disabled:opacity-50"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-violet-400/60 bg-background px-3 text-xs font-semibold text-violet-600 animate-glow transition-colors hover:border-violet-500 hover:bg-violet-50 disabled:opacity-50 dark:text-violet-300 dark:hover:bg-violet-950/40"
         >
-          {/* sheen sweep on hover */}
-          <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+          {/* continuous sheen sweep */}
+          <span className="pointer-events-none absolute inset-0 -translate-x-[130%] animate-sheen bg-gradient-to-r from-transparent via-violet-400/25 to-transparent" />
           <Sparkles className="h-3.5 w-3.5 transition-transform group-hover:scale-110 group-hover:rotate-12" />
           <span className="relative">Start Recording</span>
           <Mic className="h-3 w-3 opacity-90 transition-transform group-hover:scale-110" />
@@ -279,11 +279,11 @@ function TopBar({
         <Button
           size="sm"
           onClick={handleStopRecording}
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/40"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-rose-400/70 bg-background px-3 text-xs font-semibold text-rose-600 animate-glow dark:text-rose-300"
         >
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
           </span>
           <span className="relative group-hover:hidden">Recording…</span>
           <span className="relative hidden items-center gap-1.5 group-hover:inline-flex">
@@ -296,10 +296,10 @@ function TopBar({
         <Button
           size="sm"
           onClick={() => setAiOpen(true)}
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] bg-left px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/30 transition-[background-position,box-shadow] duration-500 hover:bg-right hover:shadow-lg hover:shadow-fuchsia-500/50"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-violet-400/60 bg-background px-3 text-xs font-semibold text-violet-600 animate-glow transition-colors hover:border-violet-500 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950/40"
         >
-          {/* sheen sweep on hover */}
-          <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+          {/* continuous sheen sweep */}
+          <span className="pointer-events-none absolute inset-0 -translate-x-[130%] animate-sheen bg-gradient-to-r from-transparent via-violet-400/25 to-transparent" />
           <Sparkles className="h-3.5 w-3.5 transition-transform group-hover:scale-110 group-hover:rotate-12" />
           <span className="relative">AI Assistant</span>
         </Button>
