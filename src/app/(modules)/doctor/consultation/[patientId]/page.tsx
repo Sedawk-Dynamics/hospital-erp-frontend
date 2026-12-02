@@ -29,7 +29,9 @@ import {
   Heart,
   History,
   Loader2,
+  FileText,
   Mic,
+  MoreVertical,
   Square,
   Pill,
   Printer,
@@ -91,6 +93,12 @@ import { fullName } from '@/lib/person-name';
 import { object } from 'zod';
 import { useTranscribe } from '@/hooks/use-transcribe';
 import { TranscriptSections } from '@/components/doctor/prescription-pad/prescription-pad';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
 
 // ── Helpers 
 
@@ -145,7 +153,8 @@ function TopBar({
   const { data: admResp } = useAdmissions({ patientId: patient.id, status: 'admitted', limit: 1 });
   const activeAdmission = admResp?.data?.[0] ?? null;
   const patientName = `${patient.firstName} ${patient.lastName ?? ''}`.trim();
-
+  const [moreActionsOpen, setMoreActionsOpen] = useState<boolean>(false);
+  const [ordersOpen, setOrdersOpen] = useState<boolean>(false);
   // "Print" opens the patient's LATEST prescription as the hospital-branded PDF
   // (letterhead/accent/footer from the PDF Builder) — not the raw page.
   const { data: rxData } = usePrescriptions({ patientId: patient.id, limit: 5 });
@@ -168,6 +177,7 @@ function TopBar({
       setPrinting(false);
     }
   };
+
   return (
     <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-outline-variant/30 bg-card/95 px-4 py-2 backdrop-blur-md print:hidden">
       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onBack}>
@@ -218,11 +228,34 @@ function TopBar({
       {/* AI voice scribe — one consistent premium gradient button across all
           three states (idle / recording / transcribing). Only the icon + label
           change; the shape, size, gradient and sheen stay identical. */}
+
+
+      {/*  <Button
+        variant="outline"
+        size="sm"
+        className="h-8 gap-1 text-xs"
+        onClick={onOrderImaging}
+        disabled={!canOrder}
+      >
+        <Activity className="h-3.5 w-3.5" />
+        Order Imaging
+      </Button> */}
+      {/* <Button
+        size="sm"
+        className="h-8 gap-1 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
+        onClick={onRequestIp}
+        disabled={!!activeAdmission}
+        title={activeAdmission ? 'Patient is already admitted' : 'Raise an IP admission request'}
+      >
+        <BedDouble className="h-3.5 w-3.5" />
+        {activeAdmission ? 'Admitted' : 'Request IP'}
+      </Button> */}
+
       {isProcessing ? (
         <Button
           size="sm"
           disabled
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-emerald-500 via-teal-500 to-green-600 bg-[length:200%_100%] px-3 text-xs font-semibold text-white shadow-md shadow-emerald-500/30 disabled:opacity-100"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/30 disabled:opacity-100"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           <span className="relative">Transcribing…</span>
@@ -232,7 +265,7 @@ function TopBar({
           size="sm"
           onClick={handleStartRecording}
           disabled={!canOrder}
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-emerald-500 via-teal-500 to-green-600 bg-[length:200%_100%] bg-left px-3 text-xs font-semibold text-white shadow-md shadow-emerald-500/30 transition-[background-position,box-shadow] duration-500 hover:bg-right hover:shadow-lg hover:shadow-emerald-500/50 disabled:opacity-50"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] bg-left px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/30 transition-[background-position,box-shadow] duration-500 hover:bg-right hover:shadow-lg hover:shadow-fuchsia-500/50 disabled:opacity-50"
         >
           {/* sheen sweep on hover */}
           <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
@@ -244,7 +277,7 @@ function TopBar({
         <Button
           size="sm"
           onClick={handleStopRecording}
-          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-emerald-500 via-teal-500 to-green-600 bg-[length:200%_100%] px-3 text-xs font-semibold text-white shadow-md shadow-emerald-500/40"
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/40"
         >
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
@@ -257,49 +290,19 @@ function TopBar({
           </span>
         </Button>
       )}
-
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8 gap-1 text-xs"
-        onClick={onOrderLab}
-        disabled={!canOrder}
-      >
-        <FlaskConical className="h-3.5 w-3.5" />
-        Order Lab
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8 gap-1 text-xs"
-        onClick={onOrderImaging}
-        disabled={!canOrder}
-      >
-        <Activity className="h-3.5 w-3.5" />
-        Order Imaging
-      </Button>
-      <Button
-        size="sm"
-        className="h-8 gap-1 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={onRequestIp}
-        disabled={!!activeAdmission}
-        title={activeAdmission ? 'Patient is already admitted' : 'Raise an IP admission request'}
-      >
-        <BedDouble className="h-3.5 w-3.5" />
-        {activeAdmission ? 'Admitted' : 'Request IP'}
-      </Button>
       {aiStatus?.features.patientChat && (
         <Button
-          variant="outline"
           size="sm"
-          className="h-8 gap-1 text-xs border-primary/40 text-primary hover:bg-primary/5"
           onClick={() => setAiOpen(true)}
+          className="group relative h-8 gap-1.5 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 bg-[length:200%_100%] bg-left px-3 text-xs font-semibold text-white shadow-md shadow-fuchsia-500/30 transition-[background-position,box-shadow] duration-500 hover:bg-right hover:shadow-lg hover:shadow-fuchsia-500/50"
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          AI Assistant
+          {/* sheen sweep on hover */}
+          <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+          <Sparkles className="h-3.5 w-3.5 transition-transform group-hover:scale-110 group-hover:rotate-12" />
+          <span className="relative">AI Assistant</span>
         </Button>
       )}
-      <Button
+      {/* <Button
         variant="outline"
         size="sm"
         className="h-8 gap-1 text-xs"
@@ -313,7 +316,70 @@ function TopBar({
           <Printer className="h-3.5 w-3.5" />
         )}
         Print
-      </Button>
+      </Button> */}
+     {/*  <Button
+        variant="outline"
+        size="sm"
+        className="h-8 gap-1 text-xs"
+        onClick={() => setOrdersOpen(!ordersOpen)}
+        disabled={!canOrder}
+      >
+        <FlaskConical className="h-3.5 w-3.5" />
+        Order
+      </Button> */}
+
+      <DropdownMenu open={ordersOpen} onOpenChange={setOrdersOpen}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1 text-xs"
+              title="Order"
+              disabled={!canOrder}
+            />
+          }
+        >
+          <FlaskConical className="h-3.5 w-3.5" />
+          Order
+          <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem onClick={onOrderLab} disabled={!canOrder}>
+            <FlaskConical className="h-4 w-4" />
+            Order Lab
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onOrderImaging} disabled={!canOrder}>
+            <Activity className="h-4 w-4" />
+            Order Imaging
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu open={moreActionsOpen} onOpenChange={setMoreActionsOpen}>
+        <DropdownMenuTrigger
+          render={<Button variant="outline" size="icon" className="h-8 w-8" title="More actions" />}
+        >
+          <MoreVertical className="h-4 w-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem onClick={onRequestIp} disabled={!!activeAdmission}>
+            <BedDouble className="h-4 w-4" />
+            {activeAdmission ? 'Admitted' : 'Request IP'}
+          </DropdownMenuItem>
+          <DropdownMenuItem >
+            <FileText className='w-4 h-4'/>
+            MCCD Form 4
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={handlePrintLatest} disabled={printing}>
+            {printing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Printer className="h-4 w-4" />
+            )}
+            Print
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       {/* UC2: in-context patient AI assistant — opens as a right-side chat panel
           so the doctor keeps the consultation in view while asking the assistant. */}
