@@ -13,7 +13,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { NumberInput } from '@/components/ui/number-input';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
+import { formatINR } from '@/lib/money';
 import { IpLedgerPanel } from '@/components/shared/ip-ledger-panel';
 import { CollectBillPaymentDialog } from '@/components/hospital/billing/collect-bill-payment-dialog';
 import {
@@ -26,7 +27,8 @@ import { useAdmissionLedger } from '@/hooks/use-ip-ledger';
 import { formatDate } from '@/lib/date-utils';
 
 const n = (v: number | string | null | undefined) => Number(v ?? 0);
-const money = (v: number | string | null | undefined) => `₹${n(v).toFixed(2)}`;
+// One formatter for money everywhere (gap item 289).
+const money = (v: number | string | null | undefined) => formatINR(n(v));
 const isInsurance = (cat?: string | null) => cat === 'insurance' || cat === 'corporate';
 
 const CLAIM_BADGE: Record<string, string> = {
@@ -107,7 +109,7 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
       return;
     }
     try { await settle.mutateAsync({ admissionId, paidAmount: payAmt }); toast.success('TPA payment recorded.'); setPayAmt(0); }
-    catch (e) { toast.error((e as Error).message || 'Could not record the TPA payment.'); }
+    catch (e) { toast.error(getApiErrorMessage(e, 'Could not record the TPA payment.')); }
   };
   const doChangeToTpa = async () => {
     if (!admissionId) return;
@@ -134,7 +136,7 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
   const doDiscount = async () => {
     if (!(discValue > 0)) { toast.error('Enter a discount value.'); return; }
     try { await discount.mutateAsync({ billId: bill.id, discountType: discType, discountValue: discValue, reason: 'IP billing desk' }); toast.success('Discount applied.'); setDiscValue(0); }
-    catch (e) { toast.error((e as Error).message || 'Could not apply the discount.'); }
+    catch (e) { toast.error(getApiErrorMessage(e, 'Could not apply the discount.')); }
   };
   const doConsolidate = async () => {
     try {
@@ -148,7 +150,7 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
           : 'All charges pulled onto the bill.',
       );
     }
-    catch (e) { toast.error((e as Error).message || 'Could not generate the bill.'); }
+    catch (e) { toast.error(getApiErrorMessage(e, 'Could not generate the bill.')); }
   };
 
   /**
@@ -174,7 +176,7 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
       await qc.invalidateQueries({ queryKey: ['ip-ledger', admissionId] });
       setCollectOpen(true);
     } catch (e) {
-      toast.error((e as Error).message || 'Could not prepare the bill for payment.');
+      toast.error(getApiErrorMessage(e, 'Could not prepare the bill for payment.'));
     } finally {
       setPreparing(false);
     }
@@ -182,15 +184,15 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
 
   const doApplyDeposit = async () => {
     try { await applyDeposit.mutateAsync({ admissionId }); toast.success('Deposit applied — cut from the bill balance.'); }
-    catch (e) { toast.error((e as Error).message || 'Could not apply the deposit.'); }
+    catch (e) { toast.error(getApiErrorMessage(e, 'Could not apply the deposit.')); }
   };
   const doRefundDeposit = async () => {
     try { await refundDeposit.mutateAsync({ admissionId }); toast.success('Deposit returned to the patient.'); }
-    catch (e) { toast.error((e as Error).message || 'Could not return the deposit.'); }
+    catch (e) { toast.error(getApiErrorMessage(e, 'Could not return the deposit.')); }
   };
   const toggleLine = async (itemId: string, toInsurance: boolean) => {
     try { await setReimbursable.mutateAsync({ itemId, isReimbursable: toInsurance }); }
-    catch (e) { toast.error((e as Error).message || 'Could not update the line.'); }
+    catch (e) { toast.error(getApiErrorMessage(e, 'Could not update the line.')); }
   };
 
   // Posted (real) bill lines — only these can be split insurance vs patient.
@@ -294,12 +296,7 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
                 ))}
               </div>
             )}
-            {/* Nothing to collect once the deposit already clears the balance —
-                offering "Collect payment" there let the desk take cash on top of
-                a deposit that had settled the bill (a double charge), and the
-                "from advance" route 400'd on the same already-covered bill. When
-                the after-deposit balance is ₹0, point them at the Deposit section
-                (apply / return) instead of a payment they should not take. */}
+
             {n(ledger?.totals.balanceAfterDeposit ?? bill.balanceDue) > 0 ? (
               <Button
                 size="sm"
@@ -324,13 +321,6 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
             )}
           </div>
         </div>
-
-        {/* Deposit — cut from the bill as it builds; return the unused part */}
-        {/* Rendered whenever there is an admission, not only when money is on
-            file. Hiding it on zero meant a desk that had just taken ₹10,000 —
-            into the advance, which this panel could not see — got no deposit
-            section at all, no balance, and no way to return it. An empty state
-            that says "nothing held" is information; a missing panel is not. */}
         {!!admissionId && (
           <div className="rounded-xl border border-teal-300 bg-teal-50/40 p-3">
             <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
@@ -343,10 +333,6 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
               <Stat label="Balance after deposit" value={money(ledger?.totals?.balanceAfterDeposit)} className="text-amber-700" />
               <Stat label="Refundable" value={money(ledger?.totals?.refundable)} className="text-emerald-700" />
             </div>
-            {/* Money reaches a patient through two counters — a deposit taken
-                against the stay, and an advance taken at the front desk. The
-                desk uses the second one, so saying which is which stops the
-                figure looking wrong to whoever collected it. */}
             {(n(ledger?.totals?.depositOnFile) > 0 || n(ledger?.totals?.advanceOnFile) > 0) && (
               <p className="mt-1.5 text-[11px] text-muted-foreground">
                 {n(ledger?.totals?.depositOnFile) > 0 && (
@@ -375,7 +361,7 @@ export function IpBillingDetailDialog({ bill, open, onOpenChange }: {
                 Apply to bill
               </Button>
               <Button size="sm" className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700" onClick={doRefundDeposit}
-                disabled={refundDeposit.isPending || n(ledger?.totals?.refundable) <= 0}
+                disabled={refundDeposit.isPending || n(ledger?.totals?.refundable) <= 0 || bill?.status === "draft"}
                 title="Return what is left over to the patient (e.g. insurance covered the charges)">
                 {refundDeposit.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
                 Return to patient

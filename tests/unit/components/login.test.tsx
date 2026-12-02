@@ -52,8 +52,8 @@ describe('Login page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLogin.mockResolvedValue('active');
-    requestPhoneOtp.mockResolvedValue({ isExistingUser: true });
-    loginWithPhoneOtp.mockResolvedValue('active');
+    requestPhoneOtp.mockResolvedValue({ channel: 'sms', sentTo: '+91 ******3210', expiresInSeconds: 300, resendInSeconds: 60 });
+    loginWithPhoneOtp.mockResolvedValue({});
   });
 
   describe('choosing how to sign in', () => {
@@ -136,6 +136,34 @@ describe('Login page', () => {
 
       await waitFor(() => expect(toast.error).toHaveBeenCalled());
       expect(mockPush).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('two-factor sign-in (gap 297)', () => {
+    it('asks for the authenticator code when the account has 2FA on, then sends it', async () => {
+      const user = userEvent.setup();
+      mockLogin
+        .mockRejectedValueOnce({
+          response: { status: 400, data: { message: 'Two-factor authentication code is required', code: '2FA_REQUIRED' } },
+        })
+        .mockResolvedValueOnce('active');
+      render(<LoginPage />);
+      await showStaffForm(user);
+
+      await user.type(screen.getByLabelText(/email/i), 'doctor@hospital.com');
+      await user.type(screen.getByLabelText(/password/i), 'secret123');
+      await user.click(submitButton());
+
+      const codeField = await screen.findByLabelText(/two-factor code/i);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(submitButton()).toBeDisabled();
+
+      await user.type(codeField, '123456');
+      await user.click(submitButton());
+
+      await waitFor(() =>
+        expect(mockLogin).toHaveBeenLastCalledWith('doctor@hospital.com', 'secret123', '123456'),
+      );
     });
   });
 
