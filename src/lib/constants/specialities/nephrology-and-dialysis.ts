@@ -308,6 +308,7 @@ export const nephrologyDialysis: SpecialtyCategories = {
       inputs: [
         { key: 'serumCreatinine', label: 'Serum Creatinine', type: 'number', unit: 'mg/dL' },
         { key: 'spotUrineAcr', label: 'Spot Urine ACR', type: 'number', unit: 'mg/g' },
+        { key: 'acrStage', label: 'Albuminuria A-Stage', type: 'text', auto: true },
         { key: 'kdigoStage', label: 'Stage (G1–G5 × A1–A3)', type: 'text', auto: true },
       ],
     },

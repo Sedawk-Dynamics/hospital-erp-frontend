@@ -111,7 +111,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
         {
           key: 'polypectomyTechnique',
           label: 'Polypectomy / Resection Technique',
-          type: 'buttons',
+          type: 'select',
           options: ['Cold Snare', 'Hot Snare', 'EMR', 'Cold Biopsy Forceps'],
         },
         { key: 'polypDetails', label: 'Polyp Segment, Size (mm) & Paris Morphology', type: 'text' },
@@ -160,8 +160,14 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           label: 'HBV Antiviral Therapy Status',
           type: 'select',
           options: ['TDF', 'TAF', 'Entecavir', 'Treatment-Naive'],
+          visibleWhen: { field: 'cldEtiology', equals: ['Chronic HBV', 'Chronic HCV'] },
         },
-        { key: 'hbvDnaViralLoad', label: 'HBV DNA Viral Load (IU/mL)', type: 'text' },
+        {
+          key: 'hbvDnaViralLoad',
+          label: 'HBV DNA Viral Load (IU/mL)',
+          type: 'text',
+          visibleWhen: { field: 'cldEtiology', equals: ['Chronic HBV', 'Chronic HCV'] },
+        },
         {
           key: 'hcvDaaStatus',
           label: 'HCV DAA / SVR12 History',
@@ -172,12 +178,14 @@ export const gastroenterologyLiver: SpecialtyCategories = {
             'SVR12 Achieved',
             'Active Viremia',
           ],
+          visibleWhen: { field: 'cldEtiology', equals: ['Chronic HBV', 'Chronic HCV'] },
         },
       ],
     },
     {
       heading: 'MELD-Na, Child-Turcotte-Pugh & FIB-4 Calculators',
       inputs: [
+        { key: 'age', label: 'Age', type: 'number', unit: 'yrs' },
         { key: 'totalBilirubin', label: 'Total Bilirubin', type: 'number', unit: 'mg/dL' },
         { key: 'ptInr', label: 'PT-INR', type: 'number' },
         { key: 'creatinine', label: 'Creatinine', type: 'number', unit: 'mg/dL' },

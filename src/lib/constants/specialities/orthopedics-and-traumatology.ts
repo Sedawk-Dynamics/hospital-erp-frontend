@@ -17,6 +17,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
       inputs: [
         { key: 'timeOfInjury', label: 'Time of Injury', type: 'datetime' },
         { key: 'edPresentationTime', label: 'ED Presentation Time', type: 'datetime', nowButton: true },
+        { key: 'goldenHourElapsed', label: 'Golden Hour Elapsed', type: 'text', auto: true },
         { key: 'primaryMechanism', label: 'Primary Mechanism', type: 'multiselect', options: MECHANISM_OPTIONS },
         {
           key: 'preHospitalContext',
@@ -117,7 +118,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
     {
       heading: 'Comprehensive Injury Details & Characteristics Module',
       inputs: [
-        { key: 'laterality', label: 'Exact Laterality', type: 'buttons', options: ['Left', 'Right', 'Bilateral'] },
+        { key: 'laterality', label: 'Exact Laterality', type: 'select', options: ['Left', 'Right', 'Bilateral'] },
         {
           key: 'anatomicalRegion',
           label: 'Anatomical Region',
@@ -128,15 +129,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
         {
           key: 'specificBone',
           label: 'Specific Bone',
-          type: 'select',
-          dependsOn: 'anatomicalRegion',
-          optionsByParent: {
-            // TODO: fill bone options per region
-            'Upper Extremity': [],
-            'Lower Extremity': [],
-            'Pelvis & Acetabulum': [],
-            'Axial (Spine / Thorax)': [],
-          },
+          type: 'text',
         },
         {
           key: 'segmentZone',
@@ -152,7 +145,21 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
           ],
         },
         // TODO: fill fracture pattern options
-        { key: 'fracturePattern', label: 'Fracture Pattern', type: 'multiselect', options: [] },
+        {
+          key: 'fracturePattern',
+          label: 'Fracture Pattern',
+          type: 'multiselect',
+          options: [
+            'Transverse',
+            'Oblique',
+            'Spiral',
+            'Comminuted',
+            'Segmental',
+            'Greenstick (Pediatric)',
+            'Compression / Impacted',
+            'Avulsion',
+          ],
+        },
         { key: 'displacement', label: 'Displacement', type: 'select', options: ['Undisplaced', 'Displaced'] },
         { key: 'angulation', label: 'Angulation', type: 'number', unit: '°' },
         { key: 'shortening', label: 'Shortening', type: 'number', unit: 'cm' },
@@ -168,26 +175,39 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
     {
       heading: 'Chronology, Acuity & Soft-Tissue Integrity',
       inputs: [
-        // TODO: fill injury-acuity options
-        { key: 'injuryAcuity', label: 'Injury Acuity', type: 'select', options: [] },
+        // Synced with Tab 1 (same keys ⇒ same value).
+        { key: 'timeOfInjury', label: 'Time of Injury (Synced)', type: 'datetime' },
+        { key: 'edPresentationTime', label: 'Presentation Time (Synced)', type: 'datetime', nowButton: true },
+        { key: 'goldenHourElapsed', label: 'Golden Hour Elapsed (Synced)', type: 'text', auto: true },
+        {
+          key: 'injuryAcuity',
+          label: 'Injury Age / Acuity Classification',
+          type: 'buttons',
+          options: [
+            'Acute (< 24 hours)',
+            'Sub-acute (1 to 7 days)',
+            'Chronic / Neglected (> 7 days)',
+            'Non-union / Mal-union',
+          ],
+        },
         {
           key: 'skinIntegrity',
-          label: 'Skin Integrity',
-          type: 'select',
+          label: 'Skin Integrity Type',
+          type: 'buttons',
           options: ['Closed Fracture', 'Open Fracture'],
         },
         {
           key: 'tscherneGrade',
-          label: 'Tscherne grade',
+          label: 'Tscherne Soft-Tissue Grading',
           type: 'select',
-          options: [], // TODO: Tscherne grades
+          options: ['Grade 0', 'Grade 1', 'Grade 2', 'Grade 3'],
           visibleWhen: { field: 'skinIntegrity', equals: 'Closed Fracture' },
         },
         {
           key: 'gustiloGrade',
-          label: 'Gustilo grade',
+          label: 'Gustilo-Anderson Classification',
           type: 'select',
-          options: [], // TODO: Gustilo grades
+          options: ['Type I', 'Type II', 'Type IIIA', 'Type IIIB', 'Type IIIC'],
           visibleWhen: { field: 'skinIntegrity', equals: 'Open Fracture' },
         },
       ],
@@ -195,30 +215,43 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
     {
       heading: 'Ganga Hospital Open Injury Score (GHOISS)',
       inputs: [
-        { key: 'ghoissCoveringSkin', label: 'Covering Skin', type: 'number' },
-        { key: 'ghoissSkeletalStructures', label: 'Skeletal Structures', type: 'number' },
-        { key: 'ghoissMusculotendinous', label: 'Musculotendinous', type: 'number' },
-        { key: 'ghoissComorbidFactors', label: 'Comorbid Factors', type: 'number' },
+        { key: 'ghoissCoveringSkin', label: 'Covering Skin (1-5)', type: 'number' ,min:1,max:5},
+        { key: 'ghoissSkeletalStructures', label: 'Skeletal Structures (1-5)', type: 'number' ,min:1,max:5 },
+        { key: 'ghoissMusculotendinous', label: 'Musculotendinous (1-5)', type: 'number' ,min:1,max:5 },
+        { key: 'ghoissComorbidFactors', label: 'Comorbid Factors (0-14)', type: 'number' ,min:0,max:14 },
         { key: 'ghoissTotal', label: 'Total', type: 'number', auto: true },
       ],
     },
     {
       heading: 'Associated Ligament, Tendon & Neurovascular Linkage',
       inputs: [
-        // TODO: fill associated soft-tissue options
-        { key: 'associatedSoftTissue', label: 'Associated Soft Tissue', type: 'multiselect', options: [] },
-        { key: 'pathologyNotes', label: 'Pathology notes', type: 'text' },
+        {
+          key: 'associatedSoftTissue',
+          label: 'Soft-Tissue Tags',
+          type: 'multiselect',
+          options: [
+            'ACL Tear',
+            'PCL Tear',
+            'Collateral Ligament (MCL/LCL) Rupture',
+            'Meniscal Tear',
+            'Syndesmotic Disruption',
+            'Tendon Laceration',
+            'Morel-Lavallée Degloving',
+            'Rotator Cuff / Labral Tear',
+          ],
+        },
         {
           key: 'nvDeficitLink',
-          label: 'NV Deficit link',
+          label: "Associated Neurovascular Deficit (5 P's Link)",
           type: 'select',
           options: [
             'No Acute Neurovascular Deficit',
-            'Acute Peripheral Nerve Palsy',
-            'Acute Arterial Injury–Ischemic Limb',
-            'Suspected Acute Compartment Syndrome',
+            'Acute Peripheral Nerve Palsy / Neuropraxia (Radial / Peroneal / AIN)',
+            'Acute Arterial Injury / Ischemic Limb — Urgent Vascular Shunt',
+            'Suspected Acute Compartment Syndrome — Emergent Fasciotomy Watch',
           ],
         },
+        { key: 'pathologyNotes', label: 'Additional Soft-Tissue / Osteochondral Notes', type: 'text' },
       ],
     },
   ],
@@ -283,30 +316,35 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
     {
       heading: 'Vessel-Specific Pulses, CRT & Manometry',
       inputs: [
+        { key: 'nvCheckTimestamp', label: 'NV Check Timestamp', type: 'datetime', nowButton: true },
         {
           key: 'examinedLimb',
-          label: 'Examined limb',
-          type: 'buttons',
+          label: 'Examined Limb',
+          type: 'select',
           options: ['Right Lower Limb', 'Left Lower Limb', 'Right Upper Limb', 'Left Upper Limb'],
         },
         {
           key: 'dorsalisPedisRadial',
           label: 'Dorsalis Pedis / Radial',
           type: 'select',
-          options: ['Normal (+2)', 'Diminished (+1)', 'Doppler Only', 'Absent (0)'],
+          options: ['Normal (+2)', 'Diminished (+1)', 'Doppler Only (Impalpable)', 'Absent (0)'],
         },
         {
           key: 'posteriorTibialUlnar',
           label: 'Posterior Tibial / Ulnar',
           type: 'select',
-          options: ['Normal (+2)', 'Diminished (+1)', 'Doppler Only', 'Absent (0)'],
+          options: ['Normal (+2)', 'Diminished (+1)', 'Doppler Only (Impalpable)', 'Absent (0)'],
         },
-        { key: 'capillaryRefill', label: 'Capillary Refill', type: 'buttons', options: ['<2s', '2–3s', '>3s'] },
+        {
+          key: 'capillaryRefill',
+          label: 'Capillary Refill',
+          type: 'buttons',
+          options: ['< 2 seconds', '2–3 seconds', '> 3 seconds'],
+        },
         { key: 'crtSec', label: 'CRT', type: 'number', unit: 'sec' },
         { key: 'diastolicBp', label: 'Diastolic BP', type: 'number', unit: 'mmHg' },
-        { key: 'compartmentPressure', label: 'Compartment P.', type: 'number', unit: 'mmHg' },
-        { key: 'deltaP', label: 'Delta-P', type: 'number', unit: 'mmHg', auto: true },
-        { key: 'vesselNotes', label: 'Notes', type: 'text' },
+        { key: 'compartmentPressure', label: 'Compartment Pressure', type: 'number', unit: 'mmHg' },
+        { key: 'vesselNotes', label: 'Compartment Notes', type: 'text' },
       ],
     },
     {
@@ -533,7 +571,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
         {
           key: 'shortenedSide',
           label: 'Shortened side',
-          type: 'buttons',
+          type: 'select',
           options: ['Right Limb Short', 'Left Limb Short', 'Equal Limb Length'],
         },
         {
@@ -566,7 +604,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
         { key: 'hssRom', label: 'ROM (/18)', type: 'number', min: 0, max: 18 },
         { key: 'hssMuscleStrength', label: 'Muscle Strength (/10)', type: 'number', min: 0, max: 10 },
         { key: 'hssFlexionDeformity', label: 'Flexion Deformity (/10)', type: 'number', min: 0, max: 10 },
-        { key: 'hssInstability', label: 'Instability (/10)', type: 'number', min: 0, max: 10 },
+        { key: 'hssInstability', label: 'stability (/10)', type: 'number', min: 0, max: 10 },
         { key: 'hssDeductions', label: 'Deductions', type: 'number' },
         { key: 'hssTotal', label: 'Total (/100)', type: 'number', auto: true },
       ],

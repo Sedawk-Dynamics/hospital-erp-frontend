@@ -1,6 +1,13 @@
 
 import type { SpecialtyCategories, SpecialtyCategoryLabels } from './types';
 
+const PHQ_OPTIONS = [
+  '0 — Not at all',
+  '1 — Several days',
+  '2 — More than half the days',
+  '3 — Nearly every day',
+];
+
 export const psychiatryMentalHealth: SpecialtyCategories = {
   mse: [
     {
@@ -15,19 +22,7 @@ export const psychiatryMentalHealth: SpecialtyCategories = {
         { key: 'perceptualPhenomena', label: 'Perceptual Phenomena (Hallucinations / Illusions)', type: 'textarea' },
         { key: 'higherMentalFunctions', label: 'Higher Mental Functions & MMSE', type: 'textarea' },
         { key: 'judgment', label: 'Personal, Social & Test Judgment', type: 'textarea' },
-        {
-          key: 'insightGrading',
-          label: 'Insight Grading',
-          type: 'select',
-          options: [
-            'Grade I — Complete Denial of Illness',
-            'Grade II — Slight Awareness but Denying',
-            'Grade III — Awareness but Blames Others',
-            'Grade IV — Awareness due to Unknown Factors',
-            'Grade V — Intellectual Insight',
-            'Grade VI — True Emotional Insight',
-          ],
-        },
+        { key: 'insightGrading', label: 'Insight Grading', type: 'text' },
       ],
     },
   ],
@@ -37,15 +32,15 @@ export const psychiatryMentalHealth: SpecialtyCategories = {
     {
       heading: 'Patient Health Questionnaire (PHQ-9, 0–3 per item)',
       inputs: [
-        { key: 'phqAnhedonia', label: 'Anhedonia (little interest/pleasure)', type: 'number', min: 0, max: 3 },
-        { key: 'phqDepressed', label: 'Feeling down, depressed, hopeless', type: 'number', min: 0, max: 3 },
-        { key: 'phqSleep', label: 'Sleep insomnia or hypersomnia', type: 'number', min: 0, max: 3 },
-        { key: 'phqFatigue', label: 'Fatigue / loss of energy', type: 'number', min: 0, max: 3 },
-        { key: 'phqAppetite', label: 'Poor appetite or overeating', type: 'number', min: 0, max: 3 },
-        { key: 'phqGuilt', label: 'Guilt / feeling like a failure', type: 'number', min: 0, max: 3 },
-        { key: 'phqConcentration', label: 'Poor concentration', type: 'number', min: 0, max: 3 },
-        { key: 'phqPsychomotor', label: 'Psychomotor retardation / agitation', type: 'number', min: 0, max: 3 },
-        { key: 'phqSelfHarm', label: 'Thoughts of self-harm / better off dead', type: 'number', min: 0, max: 3 },
+        { key: 'phqAnhedonia', label: 'Anhedonia (little interest/pleasure)', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqDepressed', label: 'Feeling down, depressed, hopeless', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqSleep', label: 'Sleep insomnia or hypersomnia', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqFatigue', label: 'Fatigue / loss of energy', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqAppetite', label: 'Poor appetite or overeating', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqGuilt', label: 'Guilt / feeling like a failure', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqConcentration', label: 'Poor concentration', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqPsychomotor', label: 'Psychomotor retardation / agitation', type: 'select', options: PHQ_OPTIONS },
+        { key: 'phqSelfHarm', label: 'Thoughts of self-harm / better off dead', type: 'select', options: PHQ_OPTIONS },
         { key: 'phq9Total', label: 'PHQ-9 Total (/27)', type: 'number', auto: true },
         { key: 'phq9Severity', label: 'PHQ-9 Severity', type: 'text', auto: true },
       ],

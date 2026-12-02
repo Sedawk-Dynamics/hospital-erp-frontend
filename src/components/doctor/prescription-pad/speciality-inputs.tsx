@@ -9,6 +9,7 @@ import {
   SPECIALTY_CATEGORY_LABELS,
   type SpecialtyField,
 } from '@/lib/constants/specialities';
+import { SPECIALTY_COMPUTE, TABLE_CELL_COMPUTE, FIELD_ALERT } from '@/lib/constants/specialities/compute';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -40,6 +41,12 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
   const active = activeCat || categoryKeys[0];
   const activeGroups = categories?.[active] ?? [];
 
+  // High suicide-risk flag (psychiatry): C-SSRS = High Risk, OR PHQ-9 Q9 ≥ 2.
+  // Derived during render so it tracks `values` with no extra state/effect.
+  const highSuicideRisk =
+    String(values.cssrs ?? '').includes('High Risk') ||
+    Number(String(values.phqSelfHarm ?? '').trim().charAt(0)) >= 2;
+
   const save = useSaveSpecialityData();
   const handleSave = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -60,6 +67,18 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
       specialityDataFetched.current = true;
     }
   }, [fetchData]);
+
+
+  useEffect(()=>{
+    const specialityCalculated=SPECIALTY_COMPUTE[speciality];
+    const update:Record<string,unknown>={};
+
+    for (const a of Object.keys(specialityCalculated ?? {})) {
+      update[a]=specialityCalculated[a](values);
+    }
+    const changed = Object.keys(update).some((a) => values[a] !== update[a]);
+    if (changed) setValues((prev) => ({ ...prev, ...update }));
+  },[values,speciality])
 
   return (
     <div className="overflow-hidden rounded-xl border border-primary/20 bg-primary/5">
@@ -91,47 +110,106 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
               No specialty inputs configured yet.
             </p>
           ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {categoryKeys.map((catKey) => {
-                const isActive = catKey === active;
-                return (
-                  <button
-                    key={catKey}
-                    type="button"
-                    onClick={() => setActiveCat(catKey)}
-                    className={cn(
-                      'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
-                      isActive
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border bg-card text-foreground hover:bg-primary/10',
-                    )}
-                  >
-                    {categoryLabels[catKey] ?? catKey}
-                  </button>
-                );
-              })}
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Categories — pick one to add its inputs
+              </p>
+              <div
+                className="grid gap-2"
+                style={{ gridTemplateColumns: `repeat(${categoryKeys.length}, minmax(0, 1fr))` }}
+              >
+                {categoryKeys.map((catKey, ci) => {
+                  const isActive = catKey === active;
+                  return (
+                    <button
+                      key={catKey}
+                      type="button"
+                      onClick={() => setActiveCat(catKey)}
+                      className={cn(
+                        'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
+                        isActive
+                          ? 'border-primary bg-primary text-primary-foreground shadow-sm text-left'
+                          : 'border-border bg-card text-left text-foreground hover:border-primary/40 hover:bg-primary/10',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-semibold',
+                          isActive ? 'bg-primary-foreground/20' : 'bg-primary/10 text-primary',
+                        )}
+                      >
+                        {String(ci + 1).padStart(2, '0')}
+                      </span>
+                      {categoryLabels[catKey] ?? catKey}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {activeGroups.map((group, gi) => (
-            <div key={gi} className="mt-5 space-y-3">
-              {group.heading && (
-                <div className="flex items-center gap-2 border-l-4 border-primary bg-primary/10 px-3 py-2">
-                  <h4 className="text-sm font-bold text-primary">{group.heading}</h4>
-                </div>
-              )}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {group.inputs.map((field) => (
-                  <SpecialtyFieldInput
-                    key={field.key}
-                    field={field}
-                    values={values}
-                    setValue={setValue}
-                  />
-                ))}
+          {highSuicideRisk && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-3 rounded-lg border-2 border-destructive bg-destructive/10 px-4 py-3"
+            >
+              <X className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-destructive">High Suicide Risk Flagged</p>
+                <p className="text-xs leading-relaxed text-destructive/90">
+                  Initiate continuous 1:1 observation, remove ligature/means, alert Nominated
+                  Representative &amp; Consultant Psychiatrist immediately (note: Suicide
+                  decriminalized under MHCA 2017 Sec 115).
+                </p>
               </div>
             </div>
-          ))}
+          )}
+
+          {activeGroups.map((group, gi) => {
+            // Plain checkboxes (no nested fields) get their own grid: one column per checkbox.
+            const plainCheckboxes = group.inputs.filter(
+              (f) => f.type === 'checkbox' && !(f.fields && f.fields.length > 0),
+            );
+            const otherInputs = group.inputs.filter((f) => !plainCheckboxes.includes(f));
+            return (
+              <div key={gi} className="mt-5 space-y-3">
+                {group.heading && (
+                  <div className="flex items-center gap-2 border-l-4 border-primary bg-primary/10 px-3 py-2">
+                    <h4 className="text-xs font-bold text-primary">{group.heading}</h4>
+                  </div>
+                )}
+                {otherInputs.length > 0 && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                    {otherInputs.map((field) => (
+                      <SpecialtyFieldInput
+                        key={field.key}
+                        field={field}
+                        values={values}
+                        setValue={setValue}
+                      />
+                    ))}
+                  </div>
+                )}
+                {plainCheckboxes.length > 0 && (
+                  <div
+                    className="grid gap-3"
+                    style={{
+                      gridTemplateColumns: `repeat(${plainCheckboxes.length}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {plainCheckboxes.map((field) => (
+                      <SpecialtyFieldInput
+                        key={field.key}
+                        field={field}
+                        values={values}
+                        setValue={setValue}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
           {categoryKeys.length > 0 && (
             <div className="mt-6 flex justify-end border-t border-primary/15 pt-4">
@@ -166,16 +244,34 @@ type FieldProps = {
 function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
   const value = values[field.key];
 
-  // 1. Checkbox — inline label + (optional) nested fields. Spans full row.
+  // Conditional visibility: hide the field unless the source field matches.
+  // Works for a `select` source (string) or a `multiselect` source (array).
+  if (field.visibleWhen) {
+    const src = values[field.visibleWhen.field];
+    const wanted = Array.isArray(field.visibleWhen.equals)
+      ? field.visibleWhen.equals
+      : [field.visibleWhen.equals];
+    const srcValues = Array.isArray(src) ? src : [src];
+    if (!wanted.some((w) => srcValues.includes(w))) return null;
+  }
+
+  // 1. Checkbox — inline label + (optional) nested fields.
+  // Only checkboxes WITH nested fields span the full row; plain ones sit in the grid.
   if (field.type === 'checkbox') {
+    const hasNested = Boolean(field.fields && field.fields.length > 0);
     return (
-      <div className="col-span-full space-y-2 rounded-lg border bg-card p-3">
+      <div
+        className={cn(
+          'space-y-2 rounded-lg border bg-card p-3',
+          hasNested && 'col-span-full',
+        )}
+      >
         <label className="flex items-center gap-2 text-sm font-medium">
           <input
             type="checkbox"
             className="h-4 w-4 accent-primary"
             checked={Boolean(value)}
-            onChange={(e) => setValue(field.key, field.unit ? { value: e.target.checked, unit: field.unit } : e.target.value)} />
+            onChange={(e) => setValue(field.key, field.unit ? { value: e.target.checked, unit: field.unit } : e.target.checked)} />
           {field.label}
         </label>
         {field.fields && field.fields.length > 0 && (
@@ -211,7 +307,24 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
             {cols.map((c) => (
               <div key={c.key} className="grid flex-1 gap-1">
                 <Label className="text-[11px] text-muted-foreground">{c.label}</Label>
-                {c.type === 'select' ? (
+                {c.auto && TABLE_CELL_COMPUTE[c.key] ? (
+                  (() => {
+                    const { text, tone } = TABLE_CELL_COMPUTE[c.key](row);
+                    return (
+                      <div
+                        className={cn(
+                          'flex h-8 items-center rounded-md border px-2 text-xs font-medium',
+                          tone === 'green' && 'border-emerald-300 bg-emerald-50 text-emerald-700',
+                          tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
+                          tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
+                          tone === 'muted' && 'border-border bg-muted text-muted-foreground',
+                        )}
+                      >
+                        {text}
+                      </div>
+                    );
+                  })()
+                ) : c.type === 'select' ? (
                   <Select
                     value={(row[c.key] as string) || undefined}
                     onValueChange={(v) => updateCell(ri, c.key, v)}
@@ -259,7 +372,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
   const control =
     field.type === 'select' ? (
       <Select value={(value as string) || undefined} onValueChange={(v) => setValue(field.key, v)}>
-        <SelectTrigger className="h-8 w-full">
+        <SelectTrigger className="h-8 w-full bg-white">
           <SelectValue placeholder="Select" />
         </SelectTrigger>
         <SelectContent>
@@ -299,20 +412,34 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         type={
           field.type === 'number' ? 'number' : field.type === 'datetime' ? 'datetime-local' : 'text'
         }
-        className="h-8"
+        readOnly={field.auto}
+        min={field.type === 'number' ? field.min : undefined}
+        max={field.type === 'number' ? field.max : undefined}
+        className={cn('h-8 bg-white', field.auto && 'bg-muted cursor-not-allowed')}
         value={
           (field.unit
             ? (value as { value?: string | number } | undefined)?.value
             : (value as string | number)) ?? ''
         }
-        onChange={(e) =>
-          setValue(
-            field.key,
-            field.unit ? { value: e.target.value, unit: field.unit } : e.target.value,
-          )
-        }
+        onChange={(e) => {
+          let val = e.target.value;
+          // Clamp numbers to the field's min/max so out-of-range values can't be entered.
+          if (field.type === 'number' && val !== '') {
+            const num = Number(val);
+            if (!Number.isNaN(num)) {
+              if (field.max !== undefined && num > field.max) val = String(field.max);
+              if (field.min !== undefined && num < field.min) val = String(field.min);
+            }
+          }
+          setValue(field.key, field.unit ? { value: val, unit: field.unit } : val);
+        }}
       />
     );
+
+  const alert = FIELD_ALERT[field.key]?.(
+    field.unit ? (value as { value?: unknown } | undefined)?.value : value,
+    values,
+  );
 
   return (
     <div className={cn('grid gap-1', field.type === 'multiselect' && 'col-span-full')}>
@@ -321,6 +448,19 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         {field.unit ? ` (${field.unit})` : ''}
       </Label>
       {control}
+      {alert && (
+        <p
+          className={cn(
+            'mt-0.5 rounded-md border px-2 py-1 text-[11px] font-medium leading-snug',
+            alert.tone === 'green' && 'border-emerald-300 bg-emerald-50 text-emerald-700',
+            alert.tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
+            alert.tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
+            alert.tone === 'muted' && 'border-border bg-muted text-muted-foreground',
+          )}
+        >
+          {alert.text}
+        </p>
+      )}
     </div>
   );
 }
