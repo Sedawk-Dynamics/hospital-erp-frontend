@@ -13,7 +13,14 @@ import {
   subscribeTrustedDevice,
   trustedDeviceSnapshot,
 } from '@/lib/trusted-device';
-import { authErrorCode, authErrorMessage, onlyDigits, sentByText, type CodeReceipt } from '@/lib/patient-auth';
+import {
+  authErrorCode,
+  authErrorMessage,
+  FIXED_PATIENT_CODE,
+  onlyDigits,
+  sentByText,
+  type CodeReceipt,
+} from '@/lib/patient-auth';
 import { AUTH_BUTTON, AUTH_INPUT, AUTH_LABEL, AuthError, Busy } from './auth-form-parts';
 import { PinSignIn } from './pin-sign-in';
 import { PinSetupPrompt } from './pin-setup-prompt';
@@ -301,12 +308,18 @@ export function PhoneOtpForm({ mode }: { mode: 'login' | 'signup' }) {
             onKeyDown={(e) => e.key === 'Enter' && !isSignup && verify()}
           />
         </div>
-        {receipt?.sentTo && (
+        {receipt?.channel === 'fixed' ? (
           <p data-testid="code-sent-to" className="font-label text-[11px] text-on-surface-variant/70">
-            {sentByText(receipt)}
-            <span className="font-bold">{receipt.sentTo}</span>. It expires in{' '}
-            {Math.round(receipt.expiresInSeconds / 60)} minutes.
+            Use code <span className="font-bold">{FIXED_PATIENT_CODE}</span>.
           </p>
+        ) : (
+          receipt?.sentTo && (
+            <p data-testid="code-sent-to" className="font-label text-[11px] text-on-surface-variant/70">
+              {sentByText(receipt)}
+              <span className="font-bold">{receipt.sentTo}</span>. It expires in{' '}
+              {Math.round(receipt.expiresInSeconds / 60)} minutes.
+            </p>
+          )
         )}
       </div>
 

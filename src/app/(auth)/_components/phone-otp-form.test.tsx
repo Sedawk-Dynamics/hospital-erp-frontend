@@ -57,6 +57,13 @@ describe('code entry', () => {
     expect(screen.getByTestId('code-sent-to')).toHaveTextContent('by email to a***@example.com');
   });
 
+  it('shows the single code 123123 when the server says the code is fixed', async () => {
+    requestPhoneOtp.mockResolvedValue({ ...RECEIPT, channel: 'fixed', resendInSeconds: 0 });
+    await toCodeStep();
+    expect(screen.getByTestId('code-sent-to')).toHaveTextContent('Use code 123123.');
+    expect(screen.getByTestId('code-sent-to')).not.toHaveTextContent('We sent');
+  });
+
   it('signs in with the six digits and goes to the portal', async () => {
     const input = await toCodeStep();
     await userEvent.type(input, '48a2915x99');

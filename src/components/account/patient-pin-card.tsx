@@ -14,7 +14,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/api';
 import { formatDateTime } from '@/lib/date-utils';
-import { authErrorCode, authErrorMessage, onlyDigits, sentByText, type CodeReceipt } from '@/lib/patient-auth';
+import {
+  authErrorCode,
+  authErrorMessage,
+  FIXED_PATIENT_CODE,
+  onlyDigits,
+  sentByText,
+  type CodeReceipt,
+} from '@/lib/patient-auth';
 import {
   forgetTrustedDevice,
   parseTrustedDevice,
@@ -208,8 +215,16 @@ export function PatientPinCard({ name }: { name?: string }) {
             <>
               {receipt && (
                 <p className="font-label text-sm" data-testid="pin-code-sent">
-                  {sentByText(receipt)}
-                  <strong>{receipt.sentTo}</strong>. Enter it with your new PIN.
+                  {receipt.channel === 'fixed' ? (
+                    <>
+                      Use code <strong>{FIXED_PATIENT_CODE}</strong> with your new PIN.
+                    </>
+                  ) : (
+                    <>
+                      {sentByText(receipt)}
+                      <strong>{receipt.sentTo}</strong>. Enter it with your new PIN.
+                    </>
+                  )}
                 </p>
               )}
               <div className="max-w-[12rem] space-y-1.5">

@@ -1,15 +1,18 @@
 // Shapes and wording shared by the patient sign-in screens and the PIN settings.
 
+/** Every patient code is this one, and nothing is sent (receipt channel 'fixed'). */
+export const FIXED_PATIENT_CODE = '123123';
+
 /** What the server says about a code it sent. Never the code, never whether an account exists. */
 export interface CodeReceipt {
-  channel: 'sms' | 'whatsapp' | 'email';
+  channel: 'sms' | 'whatsapp' | 'email' | 'fixed';
   sentTo: string;
   expiresInSeconds: number;
   resendInSeconds: number;
 }
 
 export function sentByText(receipt: CodeReceipt): string {
-  const by = { sms: 'by SMS', whatsapp: 'on WhatsApp', email: 'by email' }[receipt.channel] ?? '';
+  const by = { sms: 'by SMS', whatsapp: 'on WhatsApp', email: 'by email', fixed: '' }[receipt.channel] ?? '';
   return `We sent a 6-digit code ${by} to `.replace('  ', ' ');
 }
 
