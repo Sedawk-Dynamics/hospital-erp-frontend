@@ -22,8 +22,6 @@ export interface LabParameterSpec {
   code?: string | null;
   unit?: string | null;
   unitGroupCode?: string | null;
-  loincCode?: string | null;
-  loincDisplayName?: string | null;
   refLow?: number | null;
   refHigh?: number | null;
   refRangeText?: string | null;
@@ -38,8 +36,6 @@ export interface LabTestTemplate {
   id: string;
   name: string;
   code?: string | null;
-  loincCode?: string | null;
-  loincDisplayName?: string | null;
   sampleType?: string | null;
   specimen?: string | null;
   instructions?: string | null;
@@ -64,8 +60,6 @@ export interface LabTestTemplate {
 export type LabTestTemplateInput = {
   name: string;
   code?: string | null;
-  loincCode?: string | null;
-  loincDisplayName?: string | null;
   sampleType?: string | null;
   specimen?: string | null;
   instructions?: string | null;

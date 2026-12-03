@@ -21,7 +21,6 @@ import type {
 } from '@/hooks/use-lab-templates';
 import { LabUnitPicker } from './lab-unit-picker';
 import { LabUnitGroupPicker } from './lab-unit-group-picker';
-import { LoincCodeCombobox } from './loinc-code-combobox';
 import { useLabUnitGroups, findUnitGroupForSymbol } from '@/hooks/use-lab-units';
 
 interface LabParameterBuilderProps {
@@ -42,8 +41,6 @@ function blankParam(): LabParameterSpec {
     code: null,
     unit: null,
     unitGroupCode: null,
-    loincCode: null,
-    loincDisplayName: null,
     refLow: null,
     refHigh: null,
     refRangeText: null,
@@ -119,8 +116,7 @@ export function LabParameterBuilder({ value, onChange }: LabParameterBuilderProp
     <div className="rounded-lg border bg-card overflow-hidden">
       <div className="grid grid-cols-12 gap-1 px-3 py-2 bg-surface-container-low border-b text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant">
         <div className="col-span-1"></div>
-        <div className="col-span-2">Parameter name</div>
-        <div className="col-span-2">LOINC</div>
+        <div className="col-span-4">Parameter name</div>
         <div className="col-span-2">Unit group</div>
         <div className="col-span-1">Unit</div>
         <div className="col-span-2">Reference range</div>
@@ -143,23 +139,10 @@ export function LabParameterBuilder({ value, onChange }: LabParameterBuilderProp
                   <GripVertical className="h-3.5 w-3.5" />
                 </div>
                 <Input
-                  className="col-span-2 h-7 text-xs"
+                  className="col-span-4 h-7 text-xs"
                   placeholder="e.g. Hemoglobin"
                   value={p.name}
                   onChange={(e) => update(idx, { name: e.target.value })}
-                />
-                <LoincCodeCombobox
-                  className="col-span-2"
-                  triggerSize="sm"
-                  value={p.loincCode}
-                  valueTitle={p.loincDisplayName}
-                  placeholder="Search LOINC…"
-                  onSelect={(loinc) =>
-                    update(idx, {
-                      loincCode: loinc?.loincCode ?? null,
-                      loincDisplayName: loinc?.displayName ?? null,
-                    })
-                  }
                 />
                 <LabUnitGroupPicker
                   className="col-span-2"
