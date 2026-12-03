@@ -42,36 +42,34 @@ import {
   type LabTestTemplate,
 } from '@/hooks/use-lab-templates';
 import { LabReportPreviewDialog } from '@/components/laboratory/lab-report-preview';
+import { useLabTest, useLabTests } from '@/hooks/use-lab';
+import { useLoincLabTests } from '@/hooks/use-loinc';
+import { useDebounce } from '@/hooks/use-debounce';
 
 export default function SuperAdminLabTemplatesPage() {
   const router = useRouter();
   const { data, isLoading } = useLabTemplates({ limit: 100 });
   const createTpl = useCreateLabTemplate();
   const deleteTpl = useDeleteLabTemplate();
-
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [openNew, setOpenNew] = useState(false);
   const [newForm, setNewForm] = useState({ name: '', code: '' });
   const [confirmDelete, setConfirmDelete] = useState<LabTestTemplate | null>(null);
   const [previewTpl, setPreviewTpl] = useState<LabTestTemplate | null>(null);
 
   const templates = data?.data ?? [];
-  const filtered = templates.filter((t) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    // Local matches against name/code AND aliases/tags so a search for
-    // "FBC" / "hemoglobin" surfaces CBC even before the server-side
-    // search round-trip completes.
-    const haystack = [
-      t.name,
-      t.code ?? '',
-      ...(t.aliases ?? []),
-      ...(t.tags ?? []),
-    ].join(' ').toLowerCase();
-    return haystack.includes(q);
-  });
 
-  async function handleCreate() {
+  // Debounce the search box so we only call the backend 300ms after typing
+  // stops. Empty search → plain paginated list; otherwise the server searches
+  // the FULL master table (not just the current page).
+  const debouncedSearch = useDebounce(search, 300);
+
+  const { data: loincResult } = useLoincLabTests(page, 50, debouncedSearch);
+  const LoincData = loincResult?.data ?? [];
+  const totalPages = loincResult?.meta?.totalPages ?? 1;
+
+  /* async function handleCreate() {
     if (!newForm.name.trim()) {
       toast.error('Name is required');
       return;
@@ -91,9 +89,9 @@ export default function SuperAdminLabTemplatesPage() {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to create';
       toast.error(msg);
     }
-  }
+  } */
 
-  async function handleDelete(tpl: LabTestTemplate) {
+  /* async function handleDelete(tpl: LabTestTemplate) {
     try {
       await deleteTpl.mutateAsync(tpl.id);
       toast.success('Template deleted');
@@ -102,7 +100,7 @@ export default function SuperAdminLabTemplatesPage() {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to delete';
       toast.error(msg);
     }
-  }
+  } */
 
   return (
     <div className="space-y-6">
@@ -129,12 +127,15 @@ export default function SuperAdminLabTemplatesPage() {
             <Input
               placeholder='Search by name, code, alias or tag ("FBC", "hemoglobin"…)'
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="pl-8 h-8 text-xs"
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            {filtered.length} of {templates.length}
+            {LoincData.length} shown
           </p>
         </div>
 
@@ -142,11 +143,11 @@ export default function SuperAdminLabTemplatesPage() {
           <div className="py-12 text-center">
             <Loader2 className="h-5 w-5 animate-spin text-primary mx-auto" />
           </div>
-        ) : filtered.length === 0 ? (
+        ) : LoincData.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
-            {templates.length === 0
-              ? 'No templates yet. Click "New template" to start building one.'
-              : 'No templates match your search.'}
+            {search.trim()
+              ? 'No lab tests match your search.'
+              : 'No lab tests found.'}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -154,87 +155,94 @@ export default function SuperAdminLabTemplatesPage() {
               <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
                 <tr className="border-b">
                   <th className="text-left py-2 px-2">Test</th>
-                  <th className="text-left py-2 px-2">Code</th>
-                  <th className="text-right py-2 px-2">Parameters</th>
-                  <th className="text-right py-2 px-2">Default ₹</th>
-                  <th className="text-right py-2 px-2">TAT</th>
+                  <th className="text-left py-2 px-2">Units</th>
+                  <th className="text-left py-2 px-2">Loinc Code</th>
+                  <th className="text-left py-2 px-2">Class</th>
+                  <th className="text-left py-2 px-2">System</th>
                   <th className="text-left py-2 px-2">Status</th>
-                  <th className="text-right py-2 px-2">Hospital clones</th>
-                  <th className="w-10" />
+                  <th className="text-left py-2 px-2">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((t) => (
-                  <tr key={t.id} className="border-b hover:bg-surface-container-low transition-colors">
+                {(LoincData ?? []).map((t) => (
+                  <tr key={t.loincNum} className="border-b hover:bg-surface-container-low transition-colors">
                     <td className="py-2 px-2">
-                      <Link
-                        href={`/super-admin/lab-templates/${t.id}`}
-                        className="font-semibold text-foreground hover:text-primary"
-                      >
-                        {t.name}
-                      </Link>
-                      {(t.aliases?.length ?? 0) > 0 && (
-                        <p className="text-[10px] text-muted-foreground mt-0.5">
-                          also: {t.aliases!.slice(0, 4).join(', ')}
-                          {t.aliases!.length > 4 ? ` +${t.aliases!.length - 4}` : ''}
-                        </p>
-                      )}
-                      {t.description && (
-                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{t.description}</p>
-                      )}
+                      <span className="font-semibold text-foreground">{t.consumerName ?? t.displayName ?? '—'}</span>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {t.longCommonName ?? '—'}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {t.shortName ?? '—'}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground/80 mt-0.5">
+                        {[
+                          ['Component', t.component],
+                        ]
+                          .filter(([, value]) => Boolean(value))
+                          .map(([label, value]) => `${label}: ${value}`)
+                          .join(' · ') || '—'}
+                      </p>
                     </td>
-                    <td className="py-2 px-2 font-mono text-[11px] text-muted-foreground">{t.code ?? '—'}</td>
-                    <td className="py-2 px-2 text-right text-xs font-semibold">{t.parameters?.length ?? 0}</td>
-                    <td className="py-2 px-2 text-right text-xs">
-                      {t.defaultPrice != null ? `₹ ${Number(t.defaultPrice).toLocaleString('en-IN')}` : '—'}
+                    <td className="py-2 px-2 text-xs text-muted-foreground">
+                      {t.exampleUcumUnits ?? t.exampleUnits ?? '—'}
                     </td>
-                    <td className="py-2 px-2 text-right text-xs">{t.turnaroundHours ? `${t.turnaroundHours}h` : '—'}</td>
+                    <td className="py-2 px-2">
+                      <span className="inline-block font-mono text-[11px] font-medium text-primary bg-primary/10 rounded px-2 py-0.5">
+                        {t.loincNum}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-xs text-muted-foreground">{t.class ?? '—'}</td>
+                    <td className="py-2 px-2 text-xs text-muted-foreground">{t.system ?? '—'}</td>
                     <td className="py-2 px-2">
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          t.isPublished ? 'bg-primary/10 text-primary' : 'bg-amber-100 text-amber-700'
+                          t.status === 'ACTIVE'
+                            ? 'bg-primary/10 text-primary'
+                            : 'bg-amber-100 text-amber-700'
                         }`}
                       >
-                        {t.isPublished ? 'Published' : 'Draft'}
+                        {t.status ?? '—'}
                       </span>
                     </td>
-                    <td className="py-2 px-2 text-right text-xs font-semibold">{t._count?.catalogs ?? 0}</td>
-                    <td className="py-2 px-2 text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <button className="p-1 rounded hover:bg-surface-container-high">
-                              <MoreVertical className="h-4 w-4" />
-                            </button>
-                          }
-                        />
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            render={
-                              <Link href={`/super-admin/lab-templates/${t.id}`}>
-                                <Eye className="h-3.5 w-3.5 mr-2" />
-                                Open builder
-                              </Link>
-                            }
-                          />
-                          <DropdownMenuItem onClick={() => setPreviewTpl(t)}>
-                            <Eye className="h-3.5 w-3.5 mr-2" />
-                            Preview report
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => setConfirmDelete(t)}
-                            className="text-destructive focus:text-destructive"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 mr-2" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                    <td className="py-2 px-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={()=>router.push(`/super-admin/lab-templates/${t.loincNum}`)}
+                        aria-label="View lab test"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+
+            <div className="flex items-center justify-between border-t px-2 py-3">
+              <p className="text-xs text-muted-foreground">
+                Page {page} of {totalPages}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -265,7 +273,7 @@ export default function SuperAdminLabTemplatesPage() {
             <Button variant="outline" onClick={() => setOpenNew(false)} disabled={createTpl.isPending}>
               Cancel
             </Button>
-            <Button onClick={handleCreate} disabled={createTpl.isPending}>
+            <Button  disabled={createTpl.isPending}>
               {createTpl.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
               Create
             </Button>
@@ -312,7 +320,7 @@ export default function SuperAdminLabTemplatesPage() {
             <Button
               variant="destructive"
               disabled={!!confirmDelete?._count?.catalogs || deleteTpl.isPending}
-              onClick={() => confirmDelete && handleDelete(confirmDelete)}
+              
             >
               Delete
             </Button>

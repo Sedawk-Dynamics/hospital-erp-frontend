@@ -22,7 +22,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  useLabTemplate,
   useUpdateLabTemplate,
   type LabParameterSpec,
 } from '@/hooks/use-lab-templates';
@@ -35,6 +34,7 @@ import {
   SYNONYMS_MAX,
 } from '@/components/laboratory/lab-tags-input';
 import { useSeedOnChange } from '@/hooks/use-seed-on-change';
+import { useLoincLabTest } from '@/hooks/use-loinc';
 
 interface LabTemplateBuilderPageProps {
   params: Promise<{ id: string }>;
@@ -43,7 +43,7 @@ interface LabTemplateBuilderPageProps {
 export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const { data: template, isLoading } = useLabTemplate(id);
+  const { data: labLoinc, isLoading } = useLoincLabTest(id);
   const update = useUpdateLabTemplate();
 
   // Local-state copy of the template so the builder is editable. We sync on
@@ -69,24 +69,23 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
   const [dirty, setDirty] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  // Seed once per template. This also clears `dirty`, so re-running it on a
-  // refetch threw away unsaved parameter edits without any warning.
-  useSeedOnChange(template?.id ?? null, () => {
-    if (!template) return;
+  // Seed the form once per LOINC lab test loaded.
+  useSeedOnChange(labLoinc?.loincNum ?? null, () => {
+    if (!labLoinc) return;
     setMeta({
-      name: template.name,
-      code: template.code ?? '',
-      sampleType: template.sampleType ?? '',
-      specimen: template.specimen ?? '',
-      instructions: template.instructions ?? '',
-      description: template.description ?? '',
-      interpretation: template.interpretation ?? '',
-      defaultPrice: template.defaultPrice == null ? '' : Number(template.defaultPrice),
-      turnaroundHours: template.turnaroundHours ?? '',
-      isPublished: template.isPublished,
+      name: labLoinc.longCommonName ?? labLoinc.shortName ?? '',
+      code: labLoinc.loincNum,
+      sampleType: labLoinc.system ?? '',
+      specimen: '',
+      instructions: '',
+      description: '',
+      interpretation: '',
+      defaultPrice: '',
+      turnaroundHours: '',
+      isPublished: true,
     });
-    setParameters(template.parameters ?? []);
-    setSynonyms(mergeSynonyms(template.aliases, template.tags));
+    setParameters([]);
+    setSynonyms([]);
     setDirty(false);
   });
 
@@ -158,10 +157,18 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
     }
   }
 
-  if (isLoading || !template) {
+  if (isLoading) {
     return (
       <div className="py-16 text-center">
         <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
+      </div>
+    );
+  }
+
+  if (!labLoinc) {
+    return (
+      <div className="py-16 text-center text-sm text-muted-foreground">
+        Lab test not found.
       </div>
     );
   }
@@ -182,13 +189,7 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
             {meta.name || 'Untitled template'}
           </h1>
           <p className="text-[11px] text-muted-foreground">
-            v{template.version} · {parameters.length} parameter{parameters.length === 1 ? '' : 's'}
-            {grouped.length > 1 && ` across ${grouped.length} groups`}
-            {template._count?.catalogs ? ` · ${template._count.catalogs} hospital clone(s)` : ''}
-            {' · '}
-            <span className={meta.isPublished ? 'text-primary font-medium' : 'text-amber-700 font-medium'}>
-              {meta.isPublished ? 'Published' : 'Draft'}
-            </span>
+            {labLoinc.loincNum} · {labLoinc.system ?? '—'} · {labLoinc.class ?? '—'}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -197,21 +198,8 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
             <Eye className="h-3.5 w-3.5" />
             Preview report
           </Button>
-          {!meta.isPublished && (
-            <Button onClick={() => handleSave({ publish: true })} disabled={update.isPending} className="gap-1">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Save & publish
-            </Button>
-          )}
-          <Button
-            variant={meta.isPublished ? 'default' : 'outline'}
-            onClick={() => handleSave({})}
-            disabled={update.isPending}
-            className="gap-1"
-          >
-            {update.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            Save
-          </Button>
+          <Button variant="outline" onClick={() => router.push('/super-admin/lab-templates')}>Back to list</Button>
+
         </div>
       </div>
 
@@ -316,7 +304,7 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
       </section>
 
       {/* Parameters */}
-      <section className="bg-surface-container-lowest rounded-xl shadow-sanctuary p-4 space-y-3">
+     {/*  <section className="bg-surface-container-lowest rounded-xl shadow-sanctuary p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -329,7 +317,7 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
           </div>
         </div>
         <LabParameterBuilder value={parameters} onChange={onParametersChange} />
-      </section>
+      </section> */}
 
       {/* Interpretation */}
       <section className="bg-surface-container-lowest rounded-xl shadow-sanctuary p-4 space-y-3">
@@ -345,15 +333,6 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
           placeholder="Microcytic hypochromic picture suggests iron-deficiency anaemia. Neutrophilia with band forms favours bacterial infection."
         />
       </section>
-
-      {/* Footer save bar */}
-      <div className="sticky bottom-2 flex justify-end gap-2">
-        <Button variant="outline" onClick={() => router.push('/super-admin/lab-templates')}>Back to list</Button>
-        <Button onClick={() => handleSave({})} disabled={update.isPending} className="gap-1">
-          {update.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          Save
-        </Button>
-      </div>
 
       <LabReportPreviewDialog
         open={previewOpen}
