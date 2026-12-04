@@ -248,15 +248,19 @@ export default function SuperAdminLabTemplatesPage() {
         source={
           previewTpl
             ? {
-                name: previewTpl.displayName,
+                name:
+                  previewTpl.displayName ??
+                  previewTpl.longCommonName ??
+                  previewTpl.consumerName ??
+                  previewTpl.loincNum,
                 code: previewTpl.loincNum,
                 sampleType: previewTpl.system,
-                specimen: previewTpl.specimen,
-                instructions: previewTpl.instructions,
-                description: previewTpl.description,
-                interpretation: previewTpl.interpretation,
-                turnaroundHours: previewTpl.turnaroundHours ?? null,
-                parameters: previewTpl.parameters ?? [],
+                specimen: null,
+                instructions: null,
+                description: null,
+                interpretation: null,
+                turnaroundHours: null,
+                parameters: [],
               }
             : null
         }
@@ -268,9 +272,7 @@ export default function SuperAdminLabTemplatesPage() {
           <DialogHeader>
             <DialogTitle>Delete template?</DialogTitle>
             <DialogDescription>
-              {confirmDelete?._count?.catalogs
-                ? `This template has been cloned by ${confirmDelete._count.catalogs} hospital(s) and cannot be deleted. Unlink the clones first or unpublish instead.`
-                : `"${confirmDelete?.name}" will be permanently deleted.`}
+              {`"${confirmDelete?.displayName ?? confirmDelete?.longCommonName ?? confirmDelete?.loincNum ?? ''}" will be permanently deleted.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -279,7 +281,7 @@ export default function SuperAdminLabTemplatesPage() {
             </Button>
             <Button
               variant="destructive"
-              disabled={!!confirmDelete?._count?.catalogs || deleteTpl.isPending}
+              disabled={deleteTpl.isPending}
               
             >
               Delete

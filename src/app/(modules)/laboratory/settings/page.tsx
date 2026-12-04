@@ -1046,16 +1046,20 @@ function TemplatesImportSection() {
         source={
           previewTpl
             ? {
-                name: previewTpl.name,
-                code: previewTpl.code,
-                sampleType: previewTpl.sampleType,
-                specimen: previewTpl.specimen,
-                instructions: previewTpl.instructions,
-                description: previewTpl.description,
-                interpretation: previewTpl.interpretation,
-                defaultPrice: previewTpl.defaultPrice ?? null,
-                turnaroundHours: previewTpl.turnaroundHours ?? null,
-                parameters: previewTpl.parameters ?? [],
+                name:
+                  previewTpl.displayName ??
+                  previewTpl.longCommonName ??
+                  previewTpl.consumerName ??
+                  previewTpl.loincNum,
+                code: previewTpl.loincNum,
+                sampleType: previewTpl.system,
+                specimen: null,
+                instructions: null,
+                description: null,
+                interpretation: null,
+                defaultPrice: null,
+                turnaroundHours: null,
+                parameters: [],
               }
             : null
         }
