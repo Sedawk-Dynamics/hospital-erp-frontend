@@ -20,7 +20,8 @@ export interface LoincLabTest {
   component?: string | null;
   exampleUnits?: string | null;
   exampleUcumUnits?: string | null;
-}
+  relatedNames2:string | null
+} 
 
 const keys = {
   all: ['loinc'] as const,

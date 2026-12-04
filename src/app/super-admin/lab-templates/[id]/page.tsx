@@ -1,10 +1,5 @@
 'use client';
 
-// Super-admin Lab Test Template builder. Edits a single LabTestTemplate:
-// metadata (name, code, sample type, price, TAT) + parameter
-// grid (delegated to <LabParameterBuilder/>) + clinical interpretation
-// notes that print at the foot of the branded report.
-
 import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -352,3 +347,38 @@ export default function LabTemplateBuilderPage({ params }: LabTemplateBuilderPag
     </div>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -20,6 +20,8 @@ export interface LabParameterSpec {
   id: string;
   name: string;
   code?: string | null;
+  loincCode?: string | null;
+  loincDisplayName?: string | null;
   unit?: string | null;
   unitGroupCode?: string | null;
   refLow?: number | null;
@@ -34,27 +36,17 @@ export interface LabParameterSpec {
 
 export interface LabTestTemplate {
   id: string;
-  name: string;
-  code?: string | null;
-  sampleType?: string | null;
-  specimen?: string | null;
-  instructions?: string | null;
-  description?: string | null;
-  defaultPrice?: string | number | null;
-  turnaroundHours?: number | null;
-  parameters: LabParameterSpec[];
-  interpretation?: string | null;
-  // Dynamic-search layer — alternative names + loose keywords. Both arrays
-  // contribute to the searchTokens column so e.g. searching "hemoglobin"
-  // surfaces CBC.
-  aliases?: string[];
-  tags?: string[];
-  isPublished: boolean;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-  createdBy?: { id: string; firstName?: string | null; lastName?: string | null } | null;
-  _count?: { catalogs: number } | null;
+  loincNum: string;
+  longCommonName: string | null;
+  consumerName:string | null;
+  shortName: string | null;
+  system: string | null;
+  class: string | null;
+  status?: string | null;
+  displayName?: string | null;
+  component?: string | null;
+  exampleUnits?: string | null;
+  exampleUcumUnits?: string | null;
 }
 
 export type LabTestTemplateInput = {
@@ -150,17 +142,17 @@ export function useCloneOneLabTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      templateId,
+      loincMasterId,
       overridePrice,
       overrideTurnaroundHours,
       priceConfirmation,
     }: {
-      templateId: string;
+      loincMasterId: string;
       overridePrice?: number;
       overrideTurnaroundHours?: number;
       priceConfirmation?: { confirmed: true; reason: string };
     }) => {
-      const res = await apiPost(`/lab/templates/${templateId}/clone`, {
+      const res = await apiPost(`/lab/loinc/${loincMasterId}/clone`, {
         overridePrice,
         overrideTurnaroundHours,
         priceConfirmation,

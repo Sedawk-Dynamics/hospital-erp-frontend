@@ -35,6 +35,8 @@ export interface LabTestCatalog {
   // Shape matches backend parameterSpecSchema (lab.validation.ts).
   parameters?: LabTestParameter[] | null;
   templateId?: string | null;
+  loincCode?: string | null;
+  loincDisplayName?: string | null;
   specimen?: string | null;
   instructions?: string | null;
   interpretation?: string | null;
@@ -51,6 +53,7 @@ export interface LabTestCatalog {
   replacedByTestId?: string | null;
   createdAt: string;
   updatedAt: string;
+  loincMasterId:string
 }
 
 export interface LabTestParameter {

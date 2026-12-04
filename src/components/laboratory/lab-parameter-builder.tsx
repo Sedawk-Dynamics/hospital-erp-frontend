@@ -10,10 +10,11 @@
 // so e.g. a select param always has at least one option.
 
 import { useState } from 'react';
-import { GripVertical, Plus, Trash2, ChevronUp, ChevronDown, X as XIcon } from 'lucide-react';
+import { GripVertical, Plus, Trash2, ChevronUp, ChevronDown, X as XIcon, Search, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useDebounce } from '@/hooks/use-debounce';
 import type {
   LabParameterSpec,
   LabParameterInputType,
@@ -22,21 +23,28 @@ import type {
 import { LabUnitPicker } from './lab-unit-picker';
 import { LabUnitGroupPicker } from './lab-unit-group-picker';
 import { useLabUnitGroups, findUnitGroupForSymbol } from '@/hooks/use-lab-units';
+import { useLoincLabTest, useLoincLabTests } from '@/hooks/use-loinc';
 
 interface LabParameterBuilderProps {
   value: LabParameterSpec[];
   onChange: (next: LabParameterSpec[]) => void;
 }
 
-let _localId = 0;
-function newId(): string {
-  _localId += 1;
-  return `p_local_${_localId}`;
+function nextParamId(list: LabParameterSpec[]): string {
+  let max = 0;
+  for (const p of list) {
+    // Take the number at the end of the id, e.g. "p3" -> 3.
+    const num = parseInt((p.id ?? '').replace(/\D/g, ''), 10);
+    if (!isNaN(num) && num > max) {
+      max = num;
+    }
+  }
+  return `p${max + 1}`;
 }
 
-function blankParam(): LabParameterSpec {
+function blankParam(id: string = 'p1'): LabParameterSpec {
   return {
-    id: newId(),
+    id,
     name: '',
     code: null,
     unit: null,
@@ -50,6 +58,85 @@ function blankParam(): LabParameterSpec {
     options: null,
     notes: null,
   };
+}
+
+// ─────────────────────────────────────────────────────────────
+// LOINC parameter search (UI only for now).
+// Text input → debounced → dropdown of matching LOINC code + name.
+// Data wiring (the actual fetch + onSelect) is added in a later step;
+// this renders the shell: input, loading row, empty state, result rows.
+// ─────────────────────────────────────────────────────────────
+function LoincParameterSearch({
+  className,
+  value,
+  onSelect,
+}: {
+  className?: string;
+  value?: string | null;
+  onSelect?: (r: { loincNum: string; name: string }) => void;
+}) {
+  const [query, setQuery] = useState(value ?? '');
+  const [open, setOpen] = useState(false);
+  const debounced = useDebounce(query, 300);
+
+  // Placeholder until the fetch is wired. Shape: { loincNum, name }.
+  const {data:loincData}=useLoincLabTests(1,10,debounced);
+  const results=loincData?.data ?? [];
+  const isLoading = false;
+  const showDropdown = open && debounced.trim().length > 0;
+
+  return (
+    <div className={cn('relative', className)}>
+      <div className="relative">
+        <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          className="h-7 pl-7 text-xs"
+          placeholder="LOINC code or name…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onFocus={() => setOpen(true)}
+          // Delay close so a click on a result registers before blur.
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+        />
+      </div>
+
+      {showDropdown && (
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded-lg border bg-popover shadow-md">
+          {isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Searching…
+            </div>
+          ) : results.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              No LOINC matches.
+            </div>
+          ) : (
+            results?.map((r) => (
+              <button
+                key={r.loincNum}
+                type="button"
+                className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-surface-container-low"
+                onClick={() => {
+                  onSelect?.({
+                    loincNum: r.loincNum,
+                    name: r.displayName ?? r.longCommonName ?? r.loincNum,
+                  });
+                  setQuery(r.loincNum);
+                  setOpen(false);
+                }}
+              >
+                <span className="font-mono text-[11px] font-medium text-primary bg-primary/10 rounded px-1.5 py-0.5">
+                  {r.loincNum}
+                </span>
+                <span className="text-xs text-foreground">{r.displayName}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function LabParameterBuilder({ value, onChange }: LabParameterBuilderProps) {
@@ -88,12 +175,12 @@ export function LabParameterBuilder({ value, onChange }: LabParameterBuilderProp
 
   const remove = (idx: number) => {
     const next = value.filter((_, i) => i !== idx);
-    onChange(next.length ? next : [blankParam()]);
+    onChange(next.length ? next : [blankParam('p1')]);
     if (expandedIdx === idx) setExpandedIdx(null);
   };
 
   const add = () => {
-    onChange([...value, blankParam()]);
+    onChange([...value, blankParam(nextParamId(value))]);
     setExpandedIdx(value.length);
   };
 
@@ -113,10 +200,11 @@ export function LabParameterBuilder({ value, onChange }: LabParameterBuilderProp
   };
 
   return (
-    <div className="rounded-lg border bg-card overflow-hidden">
+    <div className="rounded-lg border bg-card">
       <div className="grid grid-cols-12 gap-1 px-3 py-2 bg-surface-container-low border-b text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant">
         <div className="col-span-1"></div>
-        <div className="col-span-4">Parameter name</div>
+        <div className="col-span-1">Parameter name</div>
+        <div className="col-span-3">Loinc Code</div>
         <div className="col-span-2">Unit group</div>
         <div className="col-span-1">Unit</div>
         <div className="col-span-2">Reference range</div>
@@ -139,10 +227,21 @@ export function LabParameterBuilder({ value, onChange }: LabParameterBuilderProp
                   <GripVertical className="h-3.5 w-3.5" />
                 </div>
                 <Input
-                  className="col-span-4 h-7 text-xs"
+                  className="col-span-1 h-7 text-xs"
                   placeholder="e.g. Hemoglobin"
                   value={p.name}
                   onChange={(e) => update(idx, { name: e.target.value })}
+                />
+                <LoincParameterSearch
+                  className="col-span-3"
+                  value={p.loincCode}
+                  onSelect={(r) =>
+                    update(idx, {
+                      loincCode: r.loincNum,
+                      loincDisplayName: r.name,
+                      name: p.name || r.name,
+                    })
+                  }
                 />
                 <LabUnitGroupPicker
                   className="col-span-2"

@@ -67,6 +67,9 @@ import {
   LabReportPreviewDialog,
   type LabReportPreviewSource,
 } from '@/components/laboratory/lab-report-preview';
+import { useLoincLabTests } from '@/hooks/use-loinc';
+import { useDebounce } from '@/hooks/use-debounce';
+import test from 'node:test';
 
 export default function LabSettingsPage() {
   return (
@@ -211,6 +214,7 @@ function TestCatalogSection() {
   const deleteTest = useDeleteLabTest();
 
   const tests = data?.data ?? [];
+  console.log(tests)
   const meta = data?.meta;
 
   const handleDelete = async (id: string, name: string) => {
@@ -290,6 +294,7 @@ function TestCatalogSection() {
             <thead>
               <tr className="border-b border-surface-container">
                 <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Test Name</th>
+                <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Loinc Code</th>
                 <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Code</th>
                 <th className="px-4 pb-4 pt-5 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Parameters</th>
                 <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Sample</th>
@@ -324,7 +329,7 @@ function TestCatalogSection() {
                     <td className="px-4 py-3">
                       <div className="font-medium">{test.testName ?? test.name}</div>
                       <div className="flex gap-1 mt-0.5">
-                        {test.templateId && (
+                        {(test.templateId  || test.loincMasterId ) && (
                           <Badge className="bg-primary/10 text-primary text-[9px]">From platform template</Badge>
                         )}
                         {test.isCustom && !test.templateId && (
@@ -347,7 +352,8 @@ function TestCatalogSection() {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{test.testCode ?? test.code ?? '-'}</td>
+<td className="px-4 py-3 font-mono text-xs text-muted-foreground">{test.loincCode ?? '—'}</td>                   
+ <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{test.testCode ?? test.code ?? '-'}</td>
                     <td className="px-4 py-3 text-right">
                       {(test.parameters?.length ?? 0) > 0 ? (
                         <Badge className="bg-cyan-100 text-cyan-800">
@@ -618,7 +624,7 @@ function TestFormDialog({
   const isPending = createTest.isPending || updateTest.isPending || updatePrice.isPending;
 
   return (
-    <DialogContent className={fullEdit ? 'sm:max-w-4xl max-h-[92vh] overflow-y-auto' : 'sm:max-w-md'}>
+    <DialogContent className={fullEdit ? 'sm:max-w-7xl max-h-[92vh] overflow-y-auto' : 'sm:max-w-md'}>
       <DialogHeader>
         <DialogTitle>
           {isEdit ? (fullEdit ? 'Edit Test' : 'Edit Price / TAT') : 'Create Custom Test'}
@@ -834,45 +840,32 @@ function TestFormDialog({
 function TemplatesImportSection() {
   const { canEditCatalog } = useLabRole();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [previewTpl, setPreviewTpl] = useState<LabTestTemplate | null>(null);
   const [priceQuestion, setPriceQuestion] = useState<{ tpl: LabTestTemplate; message: string } | null>(null);
-  const { data, isLoading, refetch } = useLabTemplates({ limit: 200 });
+  const debouncedSearch = useDebounce(search, 300);
+  const { data: loincResult,isLoading ,refetch} = useLoincLabTests(page,20,debouncedSearch);
   const cloneOne = useCloneOneLabTemplate();
   const cloneAll = useCloneAllLabTemplates();
   const { data: tests } = useLabTests({ limit: 200 });
+  const LoincData = loincResult?.data ?? [];
+  const totalPages = loincResult?.meta?.totalPages ?? 1;
 
-  const templates = data?.data ?? [];
+  /* const templates = data?.data ?? []; */
   // Build a set of templateIds already cloned by this tenant so we can flag
   // each row as "Already imported" instead of allowing duplicates.
   const importedTemplateIds = new Set(
-    (tests?.data ?? []).map((t) => t.templateId).filter(Boolean) as string[],
+    (tests?.data ?? []).map((t) => t.loincMasterId).filter(Boolean) as string[],
   );
-
-  const filtered = templates.filter((t) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    // Match against name/code AND the alias/tag arrays so a local search
-    // for "FBC" or "hemoglobin" surfaces CBC even before the user re-fetches
-    // with the server-side search.
-    const haystack = [
-      t.name,
-      t.code ?? '',
-      ...(t.aliases ?? []),
-      ...(t.tags ?? []),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(q);
-  });
 
   const onCloneOne = async (tpl: LabTestTemplate, priceConfirmation?: PriceConfirmation) => {
     setPriceQuestion(null);
     try {
-      const res = await cloneOne.mutateAsync({ templateId: tpl.id, priceConfirmation });
+      const res = await cloneOne.mutateAsync({loincMasterId : tpl.id, priceConfirmation });
       if ((res as { status?: string })?.status === 'already_cloned') {
         toast.info(`Already imported — opened existing catalog entry`);
       } else {
-        toast.success(`${tpl.name} added to catalog. Its reference ranges wait for pathologist approval.`);
+        toast.success(`${tpl.displayName} added to catalog. Its reference ranges wait for pathologist approval.`);
       }
     } catch (e: unknown) {
       if (apiErrorCode(e) === 'PRICE_ABOVE_PANEL' && !priceConfirmation) {
@@ -947,63 +940,70 @@ function TemplatesImportSection() {
         </p>
       )}
 
-      <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary overflow-hidden">
+      <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-surface-container">
-              <th className="px-4 pb-3 pt-4 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Template</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Params</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Default ₹</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">TAT</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Action</th>
+            <tr className="border-b bg-surface-container-low/60">
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2 w-[40%]">Test</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Units</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">LOINC Code</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Class</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">System</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Status</th>
+              <th className="text-center font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Action</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={5} className="py-8 text-center">
+                <td colSpan={7} className="py-8 text-center">
                   <Loader2 className="h-5 w-5 animate-spin text-primary mx-auto" />
                 </td>
               </tr>
-            ) : filtered.length === 0 ? (
+            ) : LoincData.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-sm text-muted-foreground">
-                  {templates.length === 0 ? 'No platform templates available.' : 'No templates match your search.'}
+                <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">
+                  {search.trim() ? 'No lab tests match your search.' : 'No lab tests available.'}
                 </td>
               </tr>
             ) : (
-              filtered.map((t) => {
+              LoincData.map((t) => {
                 const isImported = importedTemplateIds.has(t.id);
                 return (
                   <tr key={t.id} className="border-b hover:bg-surface-container-low">
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium">{t.name}</div>
-                      <div className="text-[10px] text-muted-foreground">
-                        {t.code ? <span className="font-mono">{t.code}</span> : null}
-                        {t.code && t.sampleType ? ' · ' : ''}
-                        {t.sampleType ?? ''}
-                      </div>
+                    <td className="py-2.5 px-2 align-center">
+                      <span className="font-semibold text-foreground">{t.consumerName ?? t.displayName ?? '—'}</span>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 wrap-break-word">
+                        {t.longCommonName ?? '—'}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground/80 mt-0.5 wrap-break-word">
+                        {t.shortName ? `${t.shortName}` : ''}
+                        {t.component ? `${t.shortName ? ' · ' : ''}Component: ${t.component}` : ''}
+                      </p>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <Badge className="bg-cyan-100 text-cyan-800 text-[10px]">
-                        {t.parameters?.length ?? 0}
-                      </Badge>
+                    <td className="py-2.5 px-2 align-center text-xs text-muted-foreground wrap-break-word">
+                      {t.exampleUcumUnits ?? t.exampleUnits ?? '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-xs">
-                      {t.defaultPrice != null ? `₹ ${Number(t.defaultPrice).toLocaleString('en-IN')}` : '—'}
+                    <td className="py-2.5 px-2 align-center">
+                      <span className="inline-block font-mono text-[11px] font-medium text-primary bg-primary/10 rounded px-2 py-0.5">
+                        {t.loincNum}
+                      </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right text-xs">{t.turnaroundHours ? `${t.turnaroundHours}h` : '—'}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="py-2.5 px-2 align-center text-xs text-muted-foreground wrap-break-word">{t.class ?? '—'}</td>
+                    <td className="py-2.5 px-2 align-center text-xs text-muted-foreground wrap-break-word">{t.system ?? '—'}</td>
+                    <td className="py-2.5 px-2 align-center">
+                      <span
+                        className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          t.status === 'ACTIVE'
+                            ? 'bg-primary/10 text-primary'
+                            : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
+                        {t.status ?? '—'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-2 align-center text-center">
                       <div className="inline-flex items-center gap-1 justify-end">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setPreviewTpl(t)}
-                          className="gap-1 h-7 text-xs"
-                          title="Preview report"
-                        >
-                          <Eye className="h-3 w-3" />
-                        </Button>
                         {isImported ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" />
@@ -1060,6 +1060,30 @@ function TemplatesImportSection() {
             : null
         }
       />
+
+      <div className="flex items-center justify-between border-t px-2 py-3">
+              <p className="text-xs text-muted-foreground">
+                Page {page} of {totalPages}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
     </div>
   );
 }

@@ -57,50 +57,10 @@ export default function SuperAdminLabTemplatesPage() {
   const [newForm, setNewForm] = useState({ name: '', code: '' });
   const [confirmDelete, setConfirmDelete] = useState<LabTestTemplate | null>(null);
   const [previewTpl, setPreviewTpl] = useState<LabTestTemplate | null>(null);
-
-  const templates = data?.data ?? [];
-
-  // Debounce the search box so we only call the backend 300ms after typing
-  // stops. Empty search → plain paginated list; otherwise the server searches
-  // the FULL master table (not just the current page).
   const debouncedSearch = useDebounce(search, 300);
-
   const { data: loincResult } = useLoincLabTests(page, 50, debouncedSearch);
   const LoincData = loincResult?.data ?? [];
   const totalPages = loincResult?.meta?.totalPages ?? 1;
-
-  /* async function handleCreate() {
-    if (!newForm.name.trim()) {
-      toast.error('Name is required');
-      return;
-    }
-    try {
-      const tpl = await createTpl.mutateAsync({
-        name: newForm.name.trim(),
-        code: newForm.code.trim() || null,
-        parameters: [],
-        isPublished: false,
-      });
-      toast.success('Template created');
-      setOpenNew(false);
-      setNewForm({ name: '', code: '' });
-      if (tpl?.id) router.push(`/super-admin/lab-templates/${tpl.id}`);
-    } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to create';
-      toast.error(msg);
-    }
-  } */
-
-  /* async function handleDelete(tpl: LabTestTemplate) {
-    try {
-      await deleteTpl.mutateAsync(tpl.id);
-      toast.success('Template deleted');
-      setConfirmDelete(null);
-    } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to delete';
-      toast.error(msg);
-    }
-  } */
 
   return (
     <div className="space-y-6">
@@ -288,9 +248,9 @@ export default function SuperAdminLabTemplatesPage() {
         source={
           previewTpl
             ? {
-                name: previewTpl.name,
-                code: previewTpl.code,
-                sampleType: previewTpl.sampleType,
+                name: previewTpl.displayName,
+                code: previewTpl.loincNum,
+                sampleType: previewTpl.system,
                 specimen: previewTpl.specimen,
                 instructions: previewTpl.instructions,
                 description: previewTpl.description,
