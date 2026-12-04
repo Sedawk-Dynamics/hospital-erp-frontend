@@ -85,6 +85,59 @@ export function useSwitchHospital() {
   });
 }
 
+// ============================================================
+// Combined KPIs across the hospitals I own (gap #002)
+// ============================================================
+
+export type KpiPeriod = 'today' | 'week' | 'month';
+
+export interface KpiBeds {
+  total: number;
+  occupied: number;
+  /** Null when the hospital has no beds set up. */
+  occupancyPercent: number | null;
+}
+
+export interface KpiFigures {
+  /** Money received on real bills in the period — the dashboard's revenue. */
+  collections: number;
+  /** Advances / deposits received in the period: held money, not revenue. */
+  advances: number;
+  opdVisits: number;
+  /** In a bed right now, whatever the period. */
+  admittedNow: number;
+  /** Admissions that began in the period. */
+  newAdmissions: number;
+  beds: KpiBeds;
+}
+
+export interface HospitalKpis extends KpiFigures {
+  id: string;
+  name: string;
+  slug: string;
+  hospitalCode: string | null;
+  city: string | null;
+  isActive: boolean;
+}
+
+export interface GroupKpis {
+  period: KpiPeriod;
+  from: string;
+  to: string;
+  totals: KpiFigures & { hospitals: number };
+  hospitals: HospitalKpis[];
+}
+
+export function useGroupKpis(period: KpiPeriod) {
+  return useQuery<GroupKpis>({
+    queryKey: [...hospitalKeys.all, 'kpis', period] as const,
+    queryFn: async () => {
+      const response = await apiGet<GroupKpis>(`/hospitals/my/kpis?period=${period}`);
+      return response.data;
+    },
+  });
+}
+
 /** Update an existing hospital */
 export function useUpdateHospital() {
   const queryClient = useQueryClient();
