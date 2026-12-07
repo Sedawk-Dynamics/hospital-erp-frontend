@@ -45,8 +45,14 @@ export function useMyHospital(id: string) {
 
 export interface HospitalLimit {
   current: number;
+  /** The plan's hospital limit; null means no limit. */
   max: number | null;
   canCreate: boolean;
+  /**
+   * Why canCreate is false: not_owner (the first hospital comes from the
+   * platform team), no_plan (the plan has lapsed) or limit (the plan is full).
+   */
+  reason?: 'not_owner' | 'no_plan' | 'limit' | null;
 }
 
 /** Fetch the user's hospital creation limit info */

@@ -40,7 +40,7 @@ export default function OwnerHomePage() {
       href: '/select-hospital',
       icon: Building2,
       title: 'Select Hospital',
-      body: 'Open one hospital to run its patients, billing, wards and staff.',
+      body: 'Open one hospital to run its patients, billing, wards and staff, or add a new hospital.',
       foot: count === undefined ? 'Your hospitals' : `${count} hospital${count === 1 ? '' : 's'}`,
     },
     {

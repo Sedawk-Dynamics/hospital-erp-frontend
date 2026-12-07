@@ -70,6 +70,8 @@ export interface CreateHospitalData {
   email?: string;
   website?: string;
   licenseNumber?: string;
+  /** ABDM Health Facility Registry ID. */
+  hfrId?: string;
 }
 
 export interface MyHospital {
