@@ -123,7 +123,9 @@ export default function UserAccessConfigPage() {
       } else {
         await createUser.mutateAsync({
           email: data.email,
-          password: data.password!,
+          // Empty for someone who already works in another hospital of the
+          // same owner: their existing password carries over (gap #002).
+          password: data.password || undefined,
           firstName: data.firstName,
           lastName: data.lastName,
           phone: data.phone,
@@ -396,6 +398,7 @@ export default function UserAccessConfigPage() {
         roles={roles}
         isSubmitting={createUser.isPending || updateUser.isPending}
         onSubmit={handleFormSubmit}
+        linkAccounts
       />
 
       {/* Confirm Deactivate/Activate Dialog */}

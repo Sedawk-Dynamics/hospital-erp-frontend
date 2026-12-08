@@ -129,12 +129,31 @@ export interface DoctorProfileInput {
   experienceYears?: number;
 }
 
+/**
+ * Other hospitals of the same owner where this email already works (gap #002).
+ * A new account with that email keeps the password used there, so the person
+ * signs in once and picks which hospital to open.
+ */
+export function useLinkedAccount(email: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...userKeys.all, 'linked-account', email] as const,
+    queryFn: async () => {
+      const res = await apiGet<{ hospitals: string[] }>('/users/linked-account', { params: { email } });
+      return res.data;
+    },
+    enabled: enabled && !!email,
+    staleTime: 30_000,
+  });
+}
+
 export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: {
       email: string;
-      password: string;
+      /** Left out when the person already works in another hospital of the
+       *  same owner: their account there keeps its password. */
+      password?: string;
       firstName: string;
       lastName: string;
       phone?: string;

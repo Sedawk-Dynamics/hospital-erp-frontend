@@ -34,7 +34,7 @@ function setup(role: string, l: HospitalLimit | undefined, clinics = [AKSHIT]) {
     switchHospital,
   } as never);
   useClinicStore.setState({
-    clinics, selectedClinic: null, isLoading: false, fetchMyHospitals: vi.fn(), fetchClinics: vi.fn(), selectClinic: vi.fn(),
+    clinics, selectedClinic: null, isLoading: false, fetchMyHospitals: vi.fn(), selectClinic: vi.fn(), clearClinic: vi.fn(),
   } as never);
   render(<SelectHospitalPage />);
   return { switchHospital };
@@ -71,5 +71,72 @@ describe('My Hospitals: adding a hospital', () => {
     expect(screen.getByText('Akshit Hospital')).toBeInTheDocument();
     expect(switchHospital).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+// Gap #002: one doctor, two hospitals. An account in each with the same email
+// and password shows a card for each; picking the other hospital switches this
+// browser into the account there, so only that hospital's data is seen.
+describe('My Hospitals: staff who work in two hospitals', () => {
+  const KUNAL = { id: 't-k', name: 'Kunal Hospital', slug: 'kunal-hospital', hospitalCode: 'QS3Z9E', isActive: true };
+
+  function staff(selectedClinic: typeof AKSHIT | null = null) {
+    limit.mockReturnValue({ current: 0, max: null, canCreate: false, reason: 'not_owner' });
+    const switchHospital = vi.fn().mockResolvedValue({
+      accessToken: 'a', refreshToken: 'r',
+      user: { id: 'u-k', tenantId: KUNAL.id, role: { slug: 'doctor', name: 'doctor' } },
+      tenant: KUNAL,
+    });
+    const fetchMyHospitals = vi.fn();
+    const selectClinic = vi.fn();
+    const clearClinic = vi.fn();
+    useAuthStore.setState({
+      user: {
+        id: 'u-a', firstName: 'Doctor', lastName: 'Test', email: 'doctor@akshit.test',
+        role: { slug: 'doctor', name: 'doctor' }, tenantId: AKSHIT.id, tenant: { id: AKSHIT.id, name: AKSHIT.name },
+      },
+      switchHospital,
+    } as never);
+    useClinicStore.setState({
+      clinics: [AKSHIT, KUNAL], selectedClinic, isLoading: false, fetchMyHospitals, selectClinic, clearClinic,
+    } as never);
+    render(<SelectHospitalPage />);
+    return { switchHospital, fetchMyHospitals, selectClinic, clearClinic };
+  }
+
+  it('lists the hospitals they work in, from their own accounts', () => {
+    const { fetchMyHospitals, switchHospital } = staff();
+    expect(fetchMyHospitals).toHaveBeenCalled();
+    expect(screen.getByText('Akshit Hospital')).toBeInTheDocument();
+    expect(screen.getByText('Kunal Hospital')).toBeInTheDocument();
+    // Two hospitals: they choose; nothing is opened for them.
+    expect(switchHospital).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('opens the hospital they are signed in to without switching', async () => {
+    const { switchHospital, selectClinic } = staff();
+    await userEvent.setup().click(screen.getByText('Akshit Hospital'));
+    expect(switchHospital).not.toHaveBeenCalled();
+    expect(selectClinic).toHaveBeenCalledWith(AKSHIT);
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it('switches into their account in the other hospital before opening it', async () => {
+    const { switchHospital, selectClinic } = staff();
+    await userEvent.setup().click(screen.getByText('Kunal Hospital'));
+    expect(switchHospital).toHaveBeenCalledWith(KUNAL.id);
+    expect(selectClinic).toHaveBeenCalledWith(expect.objectContaining({ id: KUNAL.id, name: 'Kunal Hospital' }));
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it('forgets a hospital kept from an earlier sign-in that this session is not in', () => {
+    const { clearClinic } = staff(KUNAL as typeof AKSHIT);
+    expect(clearClinic).toHaveBeenCalled();
+  });
+
+  it('keeps the hospital this session is in', () => {
+    const { clearClinic } = staff(AKSHIT);
+    expect(clearClinic).not.toHaveBeenCalled();
   });
 });

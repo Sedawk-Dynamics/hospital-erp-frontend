@@ -21,7 +21,7 @@ import type { Tenant } from '@/types';
 export default function SelectHospitalPage() {
   const router = useRouter();
   const { user, switchHospital } = useAuthStore();
-  const { clinics, selectedClinic, isLoading, fetchClinics, fetchMyHospitals, selectClinic } = useClinicStore();
+  const { clinics, selectedClinic, isLoading, fetchMyHospitals, selectClinic, clearClinic } = useClinicStore();
   const { data: limit } = useHospitalLimit();
   const { data: subData, isLoading: subLoading } = useMySubscription();
   const [isSwitching, setIsSwitching] = useState(false);
@@ -34,6 +34,9 @@ export default function SelectHospitalPage() {
   const isSuperAdmin = roleSlug === 'super_admin' || roleName === 'super_admin';
   const isAdmin = roleSlug === 'admin' || roleName === 'admin';
   const isHospitalOwner = isAdmin;
+  // The hospital this session is signed in to. Staff work in one hospital per
+  // session; to open another they switch into their account there.
+  const currentTenantId = user?.tenant?.id ?? user?.tenantId ?? null;
 
   // Redirect to subscription-expired if no active subscription (admin/owner only)
   const hasActiveSubscription = subData?.active ?? true; // default true while loading
@@ -60,13 +63,22 @@ export default function SelectHospitalPage() {
       : null
     : null;
 
+  // Owners get the hospitals they own. Staff get the hospitals they work in:
+  // one card per hospital where they have an account with the same email and
+  // password (gap #002), and never any other hospital of the same owner.
   useEffect(() => {
-    if (isHospitalOwner) {
-      fetchMyHospitals();
-    } else {
-      fetchClinics();
+    fetchMyHospitals();
+  }, [fetchMyHospitals]);
+
+  // A hospital kept from an earlier sign-in may not be the one this session is
+  // in: a doctor who last worked in their second hospital signs in to their
+  // first. Forget it, so the card marked Selected, and the header inside,
+  // always name the hospital whose data is shown.
+  useEffect(() => {
+    if (!isHospitalOwner && selectedClinic && currentTenantId && selectedClinic.id !== currentTenantId) {
+      clearClinic();
     }
-  }, [isHospitalOwner, fetchClinics, fetchMyHospitals]);
+  }, [isHospitalOwner, selectedClinic, currentTenantId, clearClinic]);
 
   const navigateAfterClinic = useCallback(() => {
     const currentUser = useAuthStore.getState().user;
@@ -84,7 +96,12 @@ export default function SelectHospitalPage() {
       return;
     }
 
-    if (isHospitalOwner) {
+    // Owners always switch. Staff switch only to open another hospital they
+    // work in: that signs this browser in to their account there, with their
+    // role there, so only that hospital's patients, bills and beds are seen.
+    const needsSwitch = isHospitalOwner || (!!currentTenantId && clinic.id !== currentTenantId);
+
+    if (needsSwitch) {
       switchingRef.current = true;
       setIsSwitching(true);
       try {
@@ -122,7 +139,7 @@ export default function SelectHospitalPage() {
       selectClinic(clinic);
       navigateAfterClinic();
     }
-  }, [isHospitalOwner, hasActiveSubscription, switchHospital, selectClinic, navigateAfterClinic, router]);
+  }, [isHospitalOwner, hasActiveSubscription, currentTenantId, switchHospital, selectClinic, navigateAfterClinic, router]);
 
   // Staff with a single hospital go straight in. Owners stay on the list: they
   // came here from the owner home on purpose, and may be here to add one.
