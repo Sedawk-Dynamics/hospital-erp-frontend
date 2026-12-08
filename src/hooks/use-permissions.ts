@@ -202,6 +202,17 @@ export const ROLE_PERMISSIONS: Record<string, PermissionDef[]> = {
   ],
 };
 
+// Hospital Manager: the hospital admin's permissions, with staff accounts and
+// roles view-only. Mirrors managerPermissions in the backend role-permissions.ts.
+ROLE_PERMISSIONS.hospital_manager = ROLE_PERMISSIONS.admin.filter(
+  (p) => !(p.module === 'users' || p.module === 'roles') || p.action === 'read' || p.action === 'export',
+);
+
+/** Roles that run a hospital: the admin and the Hospital Manager. Owner-only
+ *  features (subscription, adding hospitals, combined KPIs, copy masters) stay
+ *  on isAdmin(); hospital-level features use this. */
+export const HOSPITAL_RUNNER_ROLES = ['admin', 'hospital_manager', 'super_admin'];
+
 // Doctor specialization slugs that inherit doctor permissions
 const DOCTOR_SPECIALIZATIONS = [
   'general_physician', 'ent', 'diabetologist', 'obstetrics_gynaecologist',
@@ -266,9 +277,15 @@ export function usePermissions() {
       return permSet.has(`${module}:${action}`);
     }
 
-    /** Is admin or super_admin */
+    /** Is admin or super_admin. The hospital owner's role: use it for owner-only
+     *  features. For running a hospital, use runsHospital(). */
     function isAdmin(): boolean {
       return roleSlug === 'admin' || roleSlug === 'super_admin';
+    }
+
+    /** Runs a hospital: the admin, the Hospital Manager, or the super admin. */
+    function runsHospital(): boolean {
+      return HOSPITAL_RUNNER_ROLES.includes(roleSlug);
     }
 
     /** Is any doctor specialization or generic doctor */
@@ -292,6 +309,7 @@ export function usePermissions() {
       hasAnyRole,
       canAccess,
       isAdmin,
+      runsHospital,
       isDoctor,
       isNurse,
       isFrontDesk,

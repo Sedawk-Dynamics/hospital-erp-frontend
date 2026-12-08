@@ -36,7 +36,7 @@ import { OtTariffChargesCard } from '@/components/ot/ot-tariff-charges-card';
 function useIsHospitalAdmin() {
   const roleSlug = useAuthStore((s) => s.user?.role?.slug);
   const normalized = (roleSlug ?? '').toLowerCase().replace(/[\s-]+/g, '_');
-  return normalized === 'admin' || normalized === 'super_admin';
+  return normalized === 'admin' || normalized === 'hospital_manager' || normalized === 'super_admin';
 }
 
 const STATUS_COLOR: Record<string, string> = {

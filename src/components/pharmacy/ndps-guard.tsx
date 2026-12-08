@@ -18,6 +18,7 @@ const NDPS_ROLES = new Set([
   'inventory_manager',
   'pharmacist',
   'admin',
+  'hospital_manager',
   'super_admin',
 ]);
 

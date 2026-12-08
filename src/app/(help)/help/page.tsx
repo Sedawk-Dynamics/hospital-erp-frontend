@@ -13,10 +13,10 @@ import {
 
 // Only these roles may ask the assistant for revenue (finance/admin). Mirrors
 // the backend INTENT_ACCESS gate in ai.platform.service.ts.
-const REVENUE_ROLES = new Set(['super_admin', 'admin', 'billing_admin', 'cashier']);
+const REVENUE_ROLES = new Set(['super_admin', 'admin', 'hospital_manager', 'billing_admin', 'cashier']);
 function canAskFigure(roleSlug: string | undefined, row: DataRow): boolean {
   if (!roleSlug || roleSlug === 'patient') return false; // patients get no aggregates
-  if (roleSlug === 'super_admin' || roleSlug === 'admin') return true;
+  if (roleSlug === 'super_admin' || roleSlug === 'admin' || roleSlug === 'hospital_manager') return true;
   return row.ok ? true : REVENUE_ROLES.has(roleSlug); // row.ok=false ⇒ restricted (revenue)
 }
 

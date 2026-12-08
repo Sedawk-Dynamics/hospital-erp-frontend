@@ -29,7 +29,7 @@ const GROUP_LABELS = { patient: 'Patients', doctor: 'Doctors', report: 'Reports'
 
 export function GlobalSearch() {
   const router = useRouter();
-  const { canAccess, isAdmin } = usePermissions();
+  const { canAccess, runsHospital } = usePermissions();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -93,7 +93,7 @@ export function GlobalSearch() {
           [d.specialization, (d as { department?: { name?: string } }).department?.name]
             .filter(Boolean)
             .join(' · ') || 'Doctor',
-        href: isAdmin() ? '/hospital/settings/doctor-schedules' : null,
+        href: runsHospital() ? '/hospital/settings/doctor-schedules' : null,
       }));
 
     const reports: Result[] = allReports
@@ -108,7 +108,7 @@ export function GlobalSearch() {
       }));
 
     return [...patients, ...doctors, ...reports];
-  }, [enabled, term, patientsQuery.data, doctorsQuery.data, isAdmin]);
+  }, [enabled, term, patientsQuery.data, doctorsQuery.data, runsHospital]);
 
   const loading =
     enabled && ((canSeePatients && patientsQuery.isFetching) || doctorsQuery.isFetching);

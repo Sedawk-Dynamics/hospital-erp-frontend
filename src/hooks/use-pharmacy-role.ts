@@ -16,7 +16,7 @@ export function usePharmacyRole() {
   const { user } = useAuthStore();
   const role = normalizeRole(user?.role?.slug ?? user?.role?.name);
 
-  const isAdmin = role === 'admin' || role === 'super_admin';
+  const isAdmin = role === 'admin' || role === 'hospital_manager' || role === 'super_admin';
   const isPharmacyAdmin = role === 'pharmacy_admin' || isAdmin;
   const isPharmacist = role === 'pharmacist';
 

@@ -1255,7 +1255,7 @@ function DischargeDialog({
   const router = useRouter();
   const { user } = useAuthStore();
   const roles = user?.roles ?? (user?.role?.name ? [user.role.name] : []);
-  const canForce = roles.some((r) => r === 'admin' || r === 'super_admin');
+  const canForce = roles.some((r) => r === 'admin' || r === 'hospital_manager' || r === 'super_admin');
 
   const [dischargeDate, setDischargeDate] = useState(toInputDateStr());
   const [notes, setNotes] = useState('');

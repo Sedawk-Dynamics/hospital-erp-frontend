@@ -148,7 +148,7 @@ const COUNTER_TABS = new Set([
 
 
 export function visibleWorkspaceTabs(roles: string[]): Set<string> | null {
-  if (roles.some((r) => r === 'admin' || r === 'super_admin' || r === 'doctor')) return null;
+  if (roles.some((r) => r === 'admin' || r === 'hospital_manager' || r === 'super_admin' || r === 'doctor')) return null;
   if (!roles.some((r) => COUNTER_ROLES.has(r))) return null;
   return COUNTER_TABS;
 }

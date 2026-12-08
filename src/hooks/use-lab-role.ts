@@ -25,13 +25,14 @@ export function useLabRole() {
     role === 'lab_supervisor' ||
     role === 'pathologist' ||
     role === 'admin' ||
+    role === 'hospital_manager' ||
     role === 'super_admin';
 
   const isTechnician = role === 'lab_technician';
   // Hospital-level admin OR platform super admin. Distinct from `isSupervisor`
   // because lab_supervisor (a lab role) gets a narrower catalog surface —
   // they can only update price + TAT, never parameters.
-  const isAdmin = role === 'admin' || role === 'super_admin';
+  const isAdmin = role === 'admin' || role === 'hospital_manager' || role === 'super_admin';
 
   return {
     role,

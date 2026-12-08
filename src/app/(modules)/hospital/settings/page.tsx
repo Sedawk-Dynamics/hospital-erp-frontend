@@ -1,13 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { usePermissions } from '@/hooks/use-permissions';
 import { Building2, UserCog, Wrench, Layout, ChevronRight, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 interface SettingsGroup {
   title: string;
   icon: LucideIcon;
-  items: { label: string; href: string; comingSoon?: boolean }[];
+  /** adminOnly: the hospital admin and owner only, never the Hospital Manager. */
+  items: { label: string; href: string; comingSoon?: boolean; adminOnly?: boolean }[];
 }
 
 const settingsGroups: SettingsGroup[] = [
@@ -16,7 +18,8 @@ const settingsGroups: SettingsGroup[] = [
     icon: Building2,
     items: [
       { label: 'Hospital', href: '/hospital/settings/hospital-info' },
-      { label: 'Bank Account', href: '/hospital/settings/bank-account' },
+      // Where the hospital's money is paid out: the admin's and owner's alone.
+      { label: 'Bank Account', href: '/hospital/settings/bank-account', adminOnly: true },
       { label: 'Referral', href: '#', comingSoon: true },
       { label: 'Corporate', href: '#', comingSoon: true },
       { label: 'Room', href: '/hospital/settings/rooms' },
@@ -71,6 +74,8 @@ const settingsGroups: SettingsGroup[] = [
 
 export default function SettingsPage() {
   const router = useRouter();
+  const { roleSlug } = usePermissions();
+  const isManager = roleSlug === 'hospital_manager';
 
   return (
     <div className="space-y-6 animate-fade-in-up">
@@ -86,7 +91,7 @@ export default function SettingsPage() {
                 <h3 className="font-headline text-lg font-bold">{group.title}</h3>
               </div>
               <div className="p-2">
-                {group.items.map((item) => {
+                {group.items.filter((item) => !(item.adminOnly && isManager)).map((item) => {
                   const isNavigable = item.href !== '#';
                   return (
                     <button

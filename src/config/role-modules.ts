@@ -9,6 +9,9 @@ import { MODULE_REGISTRY } from '@/config/modules';
  *                 and bypasses permission checks on the backend.
  *   admin      — Hospital administrator who purchased a subscription. Manages
  *                 their hospital's operations across all standard modules.
+ *   hospital_manager — Runs one hospital with the same modules as the admin;
+ *                 staff accounts and roles are view-only (the backend refuses
+ *                 changes), and owner-only features are not offered.
  *
  * If a role has exactly one module, the user is auto-routed to it (skipping module selection).
  * If a role is not listed, they see the default admin modules.
@@ -130,8 +133,9 @@ export function getModulesForRole(roleSlug?: string): ModuleKey[] {
     return [];
   }
 
-  // admin (hospital subscription owner) → all standard admin modules
-  if (normalized === 'admin') {
+  // admin (hospital subscription owner) and the Hospital Manager, who runs the
+  // hospital with the same screens → all standard admin modules
+  if (normalized === 'admin' || normalized === 'hospital_manager') {
     return ADMIN_MODULES;
   }
 
@@ -167,7 +171,7 @@ const MODULE_ROLE_ALLOWLIST: Partial<Record<ModuleKey, string[]>> = {
 /** Whether this role may open the module's pages (see MODULE_ROLE_ALLOWLIST). */
 export function canOpenModule(roleSlug: string | null | undefined, moduleKey: ModuleKey): boolean {
   const normalized = (roleSlug ?? '').toLowerCase().replace(/[\s-]+/g, '_');
-  if (normalized === 'admin' || normalized === 'super_admin') return true;
+  if (normalized === 'admin' || normalized === 'hospital_manager' || normalized === 'super_admin') return true;
   const allowed = MODULE_ROLE_ALLOWLIST[moduleKey];
   return allowed ? allowed.includes(normalized) : true;
 }
@@ -180,6 +184,7 @@ export function canOpenModule(roleSlug: string | null | undefined, moduleKey: Mo
 const ROLE_PORTAL_LABEL: Record<string, string> = {
   super_admin: 'Super Admin Portal',
   admin: 'Admin Portal',
+  hospital_manager: 'Hospital Manager Portal',
 
   // Lab
   lab_technician: 'Lab Technician Portal',

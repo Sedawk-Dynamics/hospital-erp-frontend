@@ -28,7 +28,7 @@ import { getApiErrorMessage } from '@/lib/utils';
 function useCanBillToHospital() {
   const roleSlug = useAuthStore((s) => s.user?.role?.slug);
   const n = (roleSlug ?? '').toLowerCase().replace(/[\s-]+/g, '_');
-  return n === 'admin' || n === 'super_admin';
+  return n === 'admin' || n === 'hospital_manager' || n === 'super_admin';
 }
 
 const STATUS_COLOR: Record<string, string> = {

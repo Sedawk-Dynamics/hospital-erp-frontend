@@ -15,12 +15,12 @@ function normalizeRoleSlug(slug?: string | null): string {
 }
 
 /**
- * Drop sidebar items the current role isn't allowed to see. `admin` and
- * `super_admin` always pass. Items without `restrictTo` are visible to all.
+ * Drop sidebar items the current role isn't allowed to see. `admin`, the
+ * Hospital Manager and `super_admin` always pass. Items without `restrictTo` are visible to all.
  */
 function visibleSidebarItems(items: NavItem[], roleSlug?: string): NavItem[] {
   const role = normalizeRoleSlug(roleSlug);
-  if (role === 'admin' || role === 'super_admin') return items;
+  if (role === 'admin' || role === 'hospital_manager' || role === 'super_admin') return items;
   return items.filter((it) => !it.restrictTo || it.restrictTo.includes(role));
 }
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';

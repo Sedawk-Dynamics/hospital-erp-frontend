@@ -23,6 +23,7 @@ const RECIPIENT_ROLES: Array<{ slug: string; label: string }> = [
   { slug: 'inventory_manager', label: 'Inventory Manager' },
   { slug: 'pharmacy_admin', label: 'Pharmacy Admin' },
   { slug: 'admin', label: 'Hospital Admin' },
+  { slug: 'hospital_manager', label: 'Hospital Manager' },
 ];
 
 type FormState = Required<UpdateInventorySettingsInput>;

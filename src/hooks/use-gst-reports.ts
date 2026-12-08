@@ -503,7 +503,7 @@ export interface FiledPeriodEvent {
 }
 
 /** Roles that may reopen or correct a filed period — mirrors the backend (gap 281). */
-export const GST_AMENDMENT_ROLES = ['super_admin', 'admin', 'billing_admin'] as const;
+export const GST_AMENDMENT_ROLES = ['super_admin', 'admin', 'hospital_manager', 'billing_admin'] as const;
 export const canAmendFiledPeriod = (roles: readonly string[] | null | undefined) =>
   (roles ?? []).some((r) => (GST_AMENDMENT_ROLES as readonly string[]).includes(r));
 
