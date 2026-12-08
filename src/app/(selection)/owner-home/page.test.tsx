@@ -30,12 +30,13 @@ beforeEach(() => {
 });
 
 describe('owner home', () => {
-  it('offers the two ways in: one hospital, or all of them together', () => {
+  it('offers the ways in: one hospital, all of them together, or copying masters', () => {
     as('admin');
     render(<OwnerHomePage />);
     expect(screen.getByText('Welcome, Akshit')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Select Hospital/ })).toHaveAttribute('href', '/select-hospital');
     expect(screen.getByRole('link', { name: /Combined KPIs/ })).toHaveAttribute('href', '/combined-kpis');
+    expect(screen.getByRole('link', { name: /Copy Masters/ })).toHaveAttribute('href', '/copy-masters');
     expect(screen.getByText('2 hospitals')).toBeInTheDocument();
     expect(router.replace).not.toHaveBeenCalled();
   });

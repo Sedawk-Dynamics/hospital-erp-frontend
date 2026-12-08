@@ -3,14 +3,14 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BarChart3, Building2 } from 'lucide-react';
+import { ArrowRight, BarChart3, Building2, Copy } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 import { useMyHospitals } from '@/hooks/use-hospitals';
 import { useMySubscription } from '@/hooks/use-subscriptions';
 
 /**
  * Where a hospital owner lands after signing in (gap #002): open one hospital,
- * or see all of them together.
+ * see all of them together, or copy masters between them.
  */
 export default function OwnerHomePage() {
   const router = useRouter();
@@ -50,6 +50,13 @@ export default function OwnerHomePage() {
       body: 'Collections, bed occupancy, OPD visits and admissions across all your hospitals.',
       foot: 'All hospitals together',
     },
+    {
+      href: '/copy-masters',
+      icon: Copy,
+      title: 'Copy Masters',
+      body: 'Copy services, tariffs, rooms and roles from one of your hospitals to another, after a preview.',
+      foot: 'Group settings',
+    },
   ];
 
   return (
@@ -61,7 +68,7 @@ export default function OwnerHomePage() {
         <p className="mt-1 font-label text-sm text-on-surface-variant">What would you like to do?</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {cards.map(({ href, icon: Icon, title, body, foot }, index) => (
           <Link
             key={href}

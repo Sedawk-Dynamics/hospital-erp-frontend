@@ -144,6 +144,86 @@ export function useGroupKpis(period: KpiPeriod) {
   });
 }
 
+// ─── Copy masters (gap #002, Group Settings) ────────────────────────────
+
+export type MasterKind = 'services' | 'tariffs' | 'rooms' | 'roles';
+export type CopyAction = 'add' | 'overwrite' | 'same' | 'skip';
+
+export interface CopyMastersRequest {
+  sourceTenantId: string;
+  targetTenantId: string;
+  masters: MasterKind[];
+}
+
+export interface CopyFieldChange {
+  field: string;
+  label: string;
+  from: string | number | boolean | null;
+  to: string | number | boolean | null;
+}
+
+export interface CopyItem {
+  type: 'service' | 'tariff' | 'floor' | 'ward' | 'beds' | 'role';
+  action: CopyAction;
+  name: string;
+  detail?: string | null;
+  /** How many rows the line stands for (a ward's beds); 1 when absent. */
+  count?: number;
+  changes?: CopyFieldChange[];
+  note?: string | null;
+}
+
+export interface CopySection {
+  master: MasterKind;
+  counts: Record<CopyAction, number>;
+  items: CopyItem[];
+}
+
+export interface CopyHospitalRef {
+  id: string;
+  name: string;
+  hospitalCode: string | null;
+}
+
+export interface CopyPreview {
+  source: CopyHospitalRef;
+  target: CopyHospitalRef;
+  masters: MasterKind[];
+  sections: CopySection[];
+  totals: Record<CopyAction, number>;
+  /** Hands the run exactly this preview; the server refuses if it changed. */
+  fingerprint: string;
+}
+
+export interface CopyResult extends Omit<CopyPreview, 'fingerprint'> {
+  copyId: string;
+}
+
+/** What a copy would add and overwrite. Changes nothing. */
+export function usePreviewCopyMasters() {
+  return useMutation({
+    mutationFn: async (data: CopyMastersRequest) => {
+      const response = await apiPost<CopyPreview>('/hospitals/copy-masters/preview', data);
+      return response.data;
+    },
+  });
+}
+
+/** Copy exactly what the preview showed. */
+export function useRunCopyMasters() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: CopyMastersRequest & { fingerprint: string }) => {
+      const response = await apiPost<CopyResult>('/hospitals/copy-masters/run', data);
+      return response.data;
+    },
+    onSuccess: () => {
+      // Beds feed the combined occupancy figures.
+      queryClient.invalidateQueries({ queryKey: [...hospitalKeys.all, 'kpis'] });
+    },
+  });
+}
+
 /** Update an existing hospital */
 export function useUpdateHospital() {
   const queryClient = useQueryClient();
