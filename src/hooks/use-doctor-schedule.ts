@@ -40,7 +40,30 @@ export interface DoctorProfileWithSchedules {
 export const scheduleKeys = {
   doctorProfile: (id: string) => ['doctor-schedule', 'profile', id] as const,
   doctorsList: ['doctor-schedule', 'doctors-list'] as const,
+  otherHospitals: (id: string) => ['doctor-schedule', 'other-hospitals', id] as const,
 };
+
+/** The same doctor's weekly timings in their other hospitals (gap #002).
+ *  `hospital` is null when another owner runs it: shown as "another hospital". */
+export interface OtherHospitalTimings {
+  hospitals: {
+    hospital: string | null;
+    weekly: { dayOfWeek: number; startTime: string; endTime: string }[];
+  }[];
+}
+
+/** When the doctor is busy at their other hospitals, so this hospital can
+ *  choose times when they are free. Empty for a doctor of one hospital. */
+export function useOtherHospitalTimings(doctorId: string) {
+  return useQuery({
+    queryKey: scheduleKeys.otherHospitals(doctorId),
+    queryFn: async () => {
+      const res = await apiGet<OtherHospitalTimings>(`/appointments/doctors/${doctorId}/other-hospital-timings`);
+      return res.data;
+    },
+    enabled: !!doctorId,
+  });
+}
 
 // ============================================================
 // Hooks
