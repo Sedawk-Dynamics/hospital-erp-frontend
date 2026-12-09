@@ -94,6 +94,9 @@ export default function UserAccessConfigPage() {
     licenseNumber?: string;
     experienceYears?: string;
     hprId?: string;
+    issuingCouncil?:string;
+    licenseExpiry?:string;
+    signatureUrl?:File;
   }) => {
     try {
       // HPR ID is a top-level User field (all clinical roles). Doctor profile
@@ -107,6 +110,9 @@ export default function UserAccessConfigPage() {
         qualifications: data.qualifications || undefined,
         licenseNumber: data.licenseNumber || undefined,
         experienceYears: data.experienceYears ? Number(data.experienceYears) : undefined,
+        issuingCouncil:data.issuingCouncil || undefined,
+        licenseExpiry:data.licenseExpiry ? new Date(data.licenseExpiry) : undefined, 
+        signatureUrl:data.signatureUrl
       };
       if (editingUser) {
         await updateUser.mutateAsync({

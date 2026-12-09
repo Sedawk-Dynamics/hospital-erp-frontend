@@ -127,7 +127,7 @@ export default function SuperAdminLabTemplatesPage() {
                 {(LoincData ?? []).map((t) => (
                   <tr key={t.loincNum} className="border-b hover:bg-surface-container-low transition-colors">
                     <td className="py-2 px-2">
-                      <span className="font-semibold text-foreground">{t.consumerName ?? t.displayName ?? '—'}</span>
+                      <span className="font-semibold text-foreground">{t.displayName ?? '—'}</span>
                       <p className="text-[10px] text-muted-foreground mt-0.5">
                         {t.longCommonName ?? '—'}
                       </p>

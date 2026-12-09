@@ -24,6 +24,9 @@ export interface UserListItem {
     qualifications: string | null;
     licenseNumber: string | null;
     experienceYears: number | null;
+    issuingCouncil: string | null;
+    licenseExpiry: string | null;
+    signatureUrl: string | null;
   } | null;
 }
 
@@ -127,6 +130,41 @@ export interface DoctorProfileInput {
   qualifications?: string;
   licenseNumber?: string;
   experienceYears?: number;
+  issuingCouncil?: string;
+  licenseExpiry?: Date;
+  signatureUrl?: File;
+}
+
+// Build a multipart FormData body for a user create/update payload when the
+// doctor profile carries a signature File. Scalars are appended as strings,
+// arrays/objects are JSON-stringified, and the File is appended separately
+// under `signature` (so JSON.stringify never drops its bytes).
+function buildUserFormData(payload: Record<string, unknown>): FormData {
+  const fd = new FormData();
+  const { doctorProfile, roleIds, ...rest } = payload as {
+    doctorProfile?: DoctorProfileInput;
+    roleIds?: string[];
+    [k: string]: unknown;
+  };
+
+  Object.entries(rest).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) fd.append(key, String(value));
+  });
+
+  if (roleIds) fd.append('roleIds', JSON.stringify(roleIds));
+
+  if (doctorProfile) {
+    const { signatureUrl, ...dp } = doctorProfile;
+    if (signatureUrl instanceof File) fd.append('signature', signatureUrl);
+    fd.append('doctorProfile', JSON.stringify(dp));
+  }
+
+  return fd;
+}
+
+// True when the payload has a signature File that must go over multipart.
+function hasSignatureFile(payload: { doctorProfile?: DoctorProfileInput }): boolean {
+  return payload.doctorProfile?.signatureUrl instanceof File;
 }
 
 export function useCreateUser() {
@@ -142,7 +180,11 @@ export function useCreateUser() {
       hprId?: string;
       doctorProfile?: DoctorProfileInput;
     }) => {
-      const response = await apiPost<UserListItem>('/users', data);
+      const body = hasSignatureFile(data) ? buildUserFormData(data) : data;
+      const config = hasSignatureFile(data)
+        ? { headers: { 'Content-Type': 'multipart/form-data' } }
+        : undefined;
+      const response = await apiPost<UserListItem>('/users', body, config);
       return response.data;
     },
     onSuccess: () => {
@@ -168,7 +210,11 @@ export function useUpdateUser() {
       hprId?: string;
       doctorProfile?: DoctorProfileInput;
     }) => {
-      const response = await apiPut<UserListItem>(`/users/${id}`, data);
+      const body = hasSignatureFile(data) ? buildUserFormData(data) : data;
+      const config = hasSignatureFile(data)
+        ? { headers: { 'Content-Type': 'multipart/form-data' } }
+        : undefined;
+      const response = await apiPut<UserListItem>(`/users/${id}`, body, config);
       return response.data;
     },
     onSuccess: (_data, variables) => {
