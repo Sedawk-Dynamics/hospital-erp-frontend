@@ -175,7 +175,17 @@ export default function DoctorSettingsPage() {
                     <InfoRow label="Specialization" value={doctorProfile?.specialization || '-'} />
                     <InfoRow label="Qualification" value={doctorProfile?.qualification || '-'} />
                     <InfoRow label="License Number" value={doctorProfile?.licenseNumber || '-'} />
+                    <InfoRow label="Issuing Council" value={doctorProfile?.issuingCouncil || '-'} />
+                    <InfoRow
+                      label="License Expiry"
+                      value={
+                        doctorProfile?.licenseExpiry
+                          ? new Date(doctorProfile.licenseExpiry).toLocaleDateString()
+                          : '-'
+                      }
+                    />
                     <InfoRow label="HPR ID" value={doctorProfile?.hprId || '-'} />
+                   
                     <InfoRow
                       label="Consultation Fee"
                       value={doctorProfile?.consultationFee ? `Rs. ${doctorProfile.consultationFee}` : '-'}
@@ -185,6 +195,7 @@ export default function DoctorSettingsPage() {
                       value={doctorProfile?.isAvailable ? 'Available' : 'Not Available'}
                       valueClassName={doctorProfile?.isAvailable ? 'text-primary' : 'text-error'}
                     />
+                     <InfoRow label="Signature " image={true} value={doctorProfile?.signatureUrl}/>
                   </div>
                 </div>
 
@@ -413,15 +424,24 @@ function InfoRow({
   label,
   value,
   valueClassName,
+  image,
 }: {
   label: string;
-  value: string;
+  value?: string;
   valueClassName?: string;
+  image?: boolean
 }) {
+   const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+  const origin = apiBase.replace(/\/api\/v1\/?$/, '');       // → http://localhost:4000
+  const imgSrc = value ? `${origin}${value}` : '';
   return (
     <div className="flex items-center justify-between py-1.5 border-b border-dashed last:border-0">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span className={cn('text-sm font-medium text-foreground', valueClassName)}>{value}</span>
+      {image ? (
+        value ? <img src={imgSrc} alt={label} className="h-16 rounded border bg-white" /> : <span className="text-sm">-</span>
+      ) : (
+        <span className={cn('text-sm font-medium text-foreground', valueClassName)}>{value}</span>
+      )}
     </div>
   );
 }

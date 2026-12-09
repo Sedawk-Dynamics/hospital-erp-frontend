@@ -232,6 +232,9 @@ export interface DoctorProfile {
   departmentId?: string;
   department?: { id: string; name: string };
   isAvailable: boolean;
+  issuingCouncil:string,
+  licenseExpiry:string,
+  signatureUrl:string,
   createdAt: string;
   updatedAt: string;
 }
