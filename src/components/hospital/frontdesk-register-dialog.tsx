@@ -66,6 +66,11 @@ const patientSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   zipCode: z.string().optional(),
+  idProofType: z.string().optional(),
+  idProofNumber: z.string().optional(),
+  abhaNumber: z.string().optional(),
+  consentTreatment: z.boolean().optional(),
+  consentDataSharing: z.boolean().optional(),
   relationship: z
     .enum(['self', 'spouse', 'child', 'parent', 'sibling', 'guardian', 'other'])
     .optional(),
@@ -487,6 +492,11 @@ export function FrontDeskRegisterDialog({
       if (data.city) payload.city = data.city;
       if (data.state) payload.state = data.state;
       if (data.zipCode) payload.zipCode = data.zipCode;
+      if (data.idProofType) payload.idProofType = data.idProofType;
+      if (data.idProofNumber) payload.idProofNumber = data.idProofNumber;
+      if (data.abhaNumber) payload.abhaNumber = data.abhaNumber;
+      if(data.consentTreatment)payload.consentTreatment=data.consentTreatment;
+      if(data.consentDataSharing)payload.consentDataSharing=data.consentDataSharing
       // If the number already belongs to an account holder, add this patient
       // under them with the chosen relationship. Otherwise the backend creates
       // a new account holder from the phone number automatically.
@@ -593,6 +603,11 @@ export function FrontDeskRegisterDialog({
         if (patientData.city) payload.city = patientData.city;
         if (patientData.state) payload.state = patientData.state;
         if (patientData.zipCode) payload.zipCode = patientData.zipCode;
+        if (patientData.idProofType) payload.idProofType = patientData.idProofType;
+        if (patientData.idProofNumber) payload.idProofNumber = patientData.idProofNumber;
+        if (patientData.abhaNumber) payload.abhaNumber = patientData.abhaNumber;
+        if(patientData.consentTreatment)payload.consentTreatment=patientData.consentTreatment;
+        if(patientData.consentDataSharing)payload.consentDataSharing=patientData.consentDataSharing
 
         // If the number belongs to an existing account holder, link this
         // patient under them; otherwise the backend auto-creates the account.
@@ -743,7 +758,7 @@ export function FrontDeskRegisterDialog({
   return (
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95">
+      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
@@ -1162,6 +1177,55 @@ export function FrontDeskRegisterDialog({
                     <Input placeholder="State" {...register('state')} />
                     <Input placeholder="Zip Code" {...register('zipCode')} />
                   </div>
+                </div>
+
+                <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    ID Proof & ABHA (Optional)
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      {...register('idProofType')}
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                    >
+                      <option value="">ID Proof Type</option>
+                      <option value="aadhaar">Aadhaar</option>
+                      <option value="pan">PAN</option>
+                    </select>
+                    <Input placeholder="ID Proof Number" {...register('idProofNumber')} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Input placeholder="ABHA Number" {...register('abhaNumber')} />
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Consent
+                  </p>
+                  <div className='flex gap-4'>
+                    <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...register('consentTreatment')} />
+                    <span>
+                      Patient agrees to the{' '}
+                      <a href="#" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                        treatment policy
+                      </a>
+                      .
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...register('consentDataSharing')} />
+                    <span>
+                      Patient agrees to{' '}
+                      <a href="#" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                        ABHA data sharing
+                      </a>
+                      .
+                    </span>
+                  </label>
+                  </div>
+                  
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2">

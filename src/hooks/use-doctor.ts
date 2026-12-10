@@ -1552,7 +1552,7 @@ export interface DischargeVitalRow {
 
 export interface DischargeDocument {
   hospital: HospitalBranding;
-  meta: { id: string; status: string; signedAt: string | null; signerName: string | null; attestation: string | null; generatedAt: string };
+  meta: { id: string; status: string; signedAt: string | null; signerName: string | null; attestation: string | null; generatedAt: string,signatureUrl:string };
   patient: { name: string; mrn: string | null; age: number | null; gender: string | null; dob: string | null; bloodGroup: string | null; phone: string | null; address: string | null; maritalStatus: string | null; nationality: string | null };
   emergencyContact: { name: string; relationship: string; phone: string } | null;
   admission: { admissionDate: string | null; dischargeDate: string | null; lengthOfStayDays: number | null; ward: string | null; bed: string | null; reason: string | null; chiefComplaint: string | null; attendingDoctor: string; specialization: string | null };
