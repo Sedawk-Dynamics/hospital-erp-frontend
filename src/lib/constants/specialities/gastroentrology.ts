@@ -6,7 +6,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
       heading: 'Structured Video UGIE & Colonoscopy Diagnostic Suite (ISG / Sarin Classification)',
       inputs: [
         {
-          key: 'laGerdGrade',
+          key: 'losAngelesGERDClassification',
           label: 'Esophagus — Los Angeles GERD Classification',
           type: 'select',
           options: [
@@ -18,7 +18,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           ],
         },
         {
-          key: 'sarinVarices',
+          key: 'sarinClassificationOfVarices',
           label: 'Portal HTN — Sarin Classification of Varices',
           type: 'select',
           options: [
@@ -32,7 +32,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           ],
         },
         {
-          key: 'forrestStigmata',
+          key: 'forrestPepticUlcerStigmata',
           label: 'Stomach/Duodenum — Forrest Peptic Ulcer Stigmata',
           type: 'select',
           options: [
@@ -45,19 +45,19 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           ],
         },
         {
-          key: 'rutResult',
+          key: 'rapidUreaseTest',
           label: 'Antral Biopsy Rapid Urease Test (RUT)',
           type: 'select',
           options: ['POSITIVE at 15 min', 'NEGATIVE at 24h'],
         },
-        { key: 'bbpsRight', label: 'BBPS Right Colon (0–3)', type: 'number', min: 0, max: 3 },
+        { key: 'bbpsRightColon', label: 'BBPS Right Colon (0–3)', type: 'number', min: 0, max: 3 },
         { key: 'bbpsTransverse', label: 'BBPS Transverse (0–3)', type: 'number', min: 0, max: 3 },
-        { key: 'bbpsLeft', label: 'BBPS Left Colon (0–3)', type: 'number', min: 0, max: 3 },
+        { key: 'bbpsLeftColon', label: 'BBPS Left Colon (0–3)', type: 'number', min: 0, max: 3 },
         { key: 'cecalIntubationWithdrawal', label: 'Cecal Intubation & Withdrawal', type: 'text' },
         {
           key: 'luminalImpressions',
           label: 'Additional Luminal/Colonic Diagnostic Impressions',
-          type: 'text',
+          type: 'textarea',
         },
         { key: 'bbpsTotal', label: 'BBPS total (/9)', type: 'number', auto: true },
       ],
@@ -91,7 +91,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           options: ['CRE Balloon', 'Savary-Gilliard Bougie', 'Pneumatic Achalasia Balloon'],
         },
         { key: 'dilatorMaxSize', label: 'Stricture Dilatation — Max Size (mm or Fr)', type: 'text' },
-        { key: 'foreignBodyDesc', label: 'Foreign Body — Impaction Description', type: 'text' },
+        { key: 'foreignBodyDesc', label: 'Foreign Body — Impaction Description', type: 'textarea' },
         {
           key: 'retrievalDevice',
           label: 'Foreign Body — Retrieval Device & Airway Protection',
@@ -114,7 +114,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           type: 'select',
           options: ['Cold Snare', 'Hot Snare', 'EMR', 'Cold Biopsy Forceps'],
         },
-        { key: 'polypDetails', label: 'Polyp Segment, Size (mm) & Paris Morphology', type: 'text' },
+        { key: 'polypDetails', label: 'Polyp Segment, Size (mm) & Paris Morphology', type: 'textarea' },
         {
           key: 'specimenRetrieval',
           label: 'Specimen Retrieval Status',
@@ -132,7 +132,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           type: 'select',
           options: ['APC', 'TTS Clipping', 'Endoloop + Clip', 'Bipolar Thermal'],
         },
-        { key: 'coagulationSettings', label: 'Coagulation Settings & Target Lesion', type: 'text' },
+        { key: 'coagulationSettings', label: 'Coagulation Settings & Target Lesion', type: 'textarea' },
       ],
     },
   ],
@@ -146,30 +146,29 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           label: 'CLD Etiology',
           type: 'multiselect',
           options: [
-            'Alcohol (ALD)',
-            'NAFLD-MASLD',
-            'Chronic HBV',
-            'Chronic HCV',
-            'AIH-PBC-PSC',
+            'Alcohol Associated Liver Disease (ALD)',
+            'NAFLD-MASLD (Metabolic Steatotic Liver Disease)',
+            'Chronic Hepatitis B (HBV)',
+            'Chronic Hepatitis C (HCV)',
+            'Autoimmune Hepatitis (AIH)/PBC/PSC',
             'Wilson Disease',
           ],
         },
-        // Relevant when HBV / HCV is selected above.
         {
-          key: 'hbvAntiviralStatus',
+          key: 'hbvAntiviralTherapyStatus',
           label: 'HBV Antiviral Therapy Status',
           type: 'select',
           options: ['TDF', 'TAF', 'Entecavir', 'Treatment-Naive'],
-          visibleWhen: { field: 'cldEtiology', equals: ['Chronic HBV', 'Chronic HCV'] },
+          visibleWhen: { field: 'cldEtiology', equals: ['Chronic Hepatitis C (HCV)', 'Chronic Hepatitis B (HBV)'] },
         },
         {
           key: 'hbvDnaViralLoad',
           label: 'HBV DNA Viral Load (IU/mL)',
           type: 'text',
-          visibleWhen: { field: 'cldEtiology', equals: ['Chronic HBV', 'Chronic HCV'] },
+          visibleWhen: { field: 'cldEtiology', equals: ['Chronic Hepatitis C (HCV)', 'Chronic Hepatitis B (HBV)'] },
         },
         {
-          key: 'hcvDaaStatus',
+          key: 'hcvDaaHistory',
           label: 'HCV DAA / SVR12 History',
           type: 'select',
           options: [
@@ -203,7 +202,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
       heading: 'Acute-on-Chronic Liver Failure (ACLF) & Decompensation Triggers',
       inputs: [
         {
-          key: 'ascitesGrade',
+          key: 'ascitesClinicalGrade',
           label: 'Ascites Clinical Grade',
           type: 'select',
           options: ['Absent', 'Grade 1–2 Mild-Moderate', 'Grade 3 Large-Refractory'],
@@ -214,7 +213,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           type: 'select',
           options: ['Grade 0', 'Grade I', 'Grade II', 'Grade III', 'Grade IV'],
         },
-        { key: 'asciticPmn', label: 'Ascitic Fluid PMN / Neutrophils', type: 'number', unit: '/mm³' },
+        { key: 'asciticFluidPmn', label: 'Ascitic Fluid PMN / Neutrophils', type: 'number', unit: '/mm³' },
         { key: 'saag', label: 'SAAG (Serum-Ascites Albumin Gradient)', type: 'number' },
         {
           key: 'aclfPrecipitant',
@@ -332,7 +331,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
           type: 'select',
           options: ['RUT POSITIVE', 'RUT NEGATIVE'],
         },
-        { key: 'olgaMapping', label: 'OLGA / OLGIM Metaplasia & Bottle Jar Mapping', type: 'text' },
+        { key: 'olgaMapping', label: 'OLGA / OLGIM Metaplasia & Bottle Jar Mapping', type: 'textarea' },
       ],
     },
     {
@@ -341,7 +340,7 @@ export const gastroenterologyLiver: SpecialtyCategories = {
         {
           key: 'sedationModality',
           label: 'Sedation / Anesthesia Modality',
-          type: 'buttons',
+          type: 'multiselect',
           options: [
             'Topical Pharyngeal Spray (Lidocaine)',
             'Moderate Sedation (Midazolam-Fentanyl)',
@@ -364,9 +363,8 @@ export const gastroenterologyLiver: SpecialtyCategories = {
             'Immediate Post-Procedure Bleeding',
           ],
         },
-        { key: 'adverseNone', label: 'None (Uneventful)', type: 'checkbox' },
         // Shown when not uneventful (conditional logic to wire with value capture).
-        { key: 'adverseNotes', label: 'Adverse Incident Notes', type: 'text' },
+        { key: 'adverseNotes', label: 'Adverse Incident Notes', type: 'textarea' ,visibleWhen:{field:'adverseEvents',equals:['Hypoxia (SpO₂ <90%)','Aspiration','Mucosal Perforation','Immediate Post-Procedure Bleeding']}},
       ],
     },
   ],

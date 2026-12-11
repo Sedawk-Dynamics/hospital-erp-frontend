@@ -70,16 +70,16 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
   }, [fetchData]);
 
 
-  useEffect(()=>{
-    const specialityCalculated=SPECIALTY_COMPUTE[speciality];
-    const update:Record<string,unknown>={};
+  useEffect(() => {
+    const specialityCalculated = SPECIALTY_COMPUTE[speciality];
+    const update: Record<string, unknown> = {};
 
     for (const a of Object.keys(specialityCalculated ?? {})) {
-      update[a]=specialityCalculated[a](values);
+      update[a] = specialityCalculated[a](values);
     }
     const changed = Object.keys(update).some((a) => values[a] !== update[a]);
     if (changed) setValues((prev) => ({ ...prev, ...update }));
-  },[values,speciality])
+  }, [values, speciality])
 
   return (
     <div className="overflow-hidden rounded-xl border border-primary/20 bg-primary/5">
@@ -294,7 +294,14 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
   // 2. Table — a log of rows; each row = one value per column. User adds rows.
   if (field.type === 'table') {
     const cols = field.columns ?? [];
-    const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : [{}];
+    const fixedRows = field.rows ?? [];
+    const isFixedRows = fixedRows.length > 0;
+    const values = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+    const rows = isFixedRows
+      ? fixedRows.map((_, index) => values[index] ?? {})
+      : values.length > 0
+        ? values
+        : [{}];
 
     const updateCell = (ri: number, colKey: string, v: unknown) => {
       const next = rows.map((r, i) => (i === ri ? { ...r, [colKey]: v } : r));
@@ -310,6 +317,13 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
 
         {rows.map((row, ri) => (
           <div key={ri} className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-2">
+            {isFixedRows && (
+              <div className="grid min-w-40 flex-1 gap-1">
+                <div className="flex min-h-8 items-center rounded-md border bg-muted px-2 py-1 text-xs">
+                  {fixedRows[ri]}
+                </div>
+              </div>
+            )}
             {cols.map((c) => (
               <div key={c.key} className="grid min-w-40 flex-1 gap-1">
                 <Label className="text-[11px] text-muted-foreground">{c.label}</Label>
@@ -356,7 +370,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                 )}
               </div>
             ))}
-            {rows.length > 1 && (
+            {!isFixedRows && rows.length > 1 && (
               <button
                 type="button"
                 onClick={() => removeRow(ri)}
@@ -366,9 +380,11 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                 <Trash className="h-4 w-4" />
               </button>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1">
-              <Plus className="h-3.5 w-3.5" /> Add
-            </Button>
+            {!isFixedRows && (
+              <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1">
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Button>
+            )}
           </div>
         ))}
       </div>
@@ -389,9 +405,9 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         <SelectTrigger className="h-8 w-full bg-white">
           <SelectValue placeholder="Select" />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="w-auto min-w-[var(--anchor-width)] max-w-[480px]">
           {(field.options ?? []).map((o) => (
-            <SelectItem key={o} value={o}>
+            <SelectItem key={o} value={o} className="whitespace-normal">
               {o}
             </SelectItem>
           ))}
@@ -462,7 +478,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         (field.type === 'multiselect' ||
           field.type === 'textarea' ||
           field.type === 'skeleton') &&
-          'col-span-full',
+        'col-span-full',
       )}
     >
       <Label className="text-xs text-muted-foreground">

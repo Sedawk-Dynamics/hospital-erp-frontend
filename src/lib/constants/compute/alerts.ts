@@ -72,7 +72,7 @@ export const FIELD_ALERT: Record<string, FieldAlertFn> = {
     if (value === '' || value === null || value === undefined) return null;
     const s = Number(value);
     if (Number.isNaN(s) || s < 3) return null;
-    return { text: 'BISAP ≥3: High risk — mortality rises sharply; consider HDU/ICU.', tone: 'red' };
+    return { text: 'BISAP >=3 ', tone: 'red' };
   },
   caPo4Product: (value) => {
     if (value === '' || value === null || value === undefined) return null;

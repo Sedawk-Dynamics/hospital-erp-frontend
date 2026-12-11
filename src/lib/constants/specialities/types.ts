@@ -13,6 +13,7 @@ export type FieldType =
 export interface SpecialtyField {
   key: string;
   label: string;
+  value?:string;
   type: FieldType;
   unit?: string;
   options?: string[];
