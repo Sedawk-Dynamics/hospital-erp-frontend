@@ -24,7 +24,8 @@ const settingsGroups: SettingsGroup[] = [
       { label: 'Corporate', href: '#', comingSoon: true },
       { label: 'Room', href: '/hospital/settings/rooms' },
       { label: 'Insurance', href: '/hospital/settings/insurance' },
-      { label: 'MRD', href: '#', comingSoon: true },
+      // Gap 036: the medical records desk reads every filled-in patient form.
+      { label: 'MRD (Form Submissions)', href: '/hospital/settings/forms?tab=submissions' },
       { label: 'Membership', href: '#', comingSoon: true },
       { label: 'Telemedicine', href: '#', comingSoon: true },
     ],
@@ -57,8 +58,8 @@ const settingsGroups: SettingsGroup[] = [
     icon: Layout,
     items: [
       { label: 'Patient Forms', href: '/hospital/settings/forms' },
-      { label: 'Layout', href: '#', comingSoon: true },
-      { label: 'Template', href: '#', comingSoon: true },
+      // Gap 036: the Layout and Template tiles led nowhere. Hidden until they
+      // are built; form templates live under Patient Forms → Templates.
       { label: 'Card Layout Configuration', href: '#', comingSoon: true },
     ],
   },

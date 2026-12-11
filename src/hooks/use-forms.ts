@@ -430,6 +430,11 @@ interface ListSubmissionsParams {
   formId?: string;
   visitId?: string;
   admissionId?: string;
+  /** Gap 036 — inbox filters: IST days (YYYY-MM-DD), submitter, patient name / MRN / phone. */
+  from?: string;
+  to?: string;
+  submittedById?: string;
+  search?: string;
 }
 
 export function useFormSubmissions(params: ListSubmissionsParams) {
@@ -437,6 +442,41 @@ export function useFormSubmissions(params: ListSubmissionsParams) {
     queryKey: formsKeys.submissions(params as Record<string, unknown>),
     enabled: !!(params.patientId || params.formId),
     queryFn: async (): Promise<ApiResponse<FormSubmission[]>> => apiGet<FormSubmission[]>('/forms/submissions', { params }),
+  });
+}
+
+/**
+ * Gap 036 — the submissions inbox: every form filled in at this hospital,
+ * newest first. Unlike useFormSubmissions it needs no patient or form.
+ */
+export function useSubmissionsInbox(params: ListSubmissionsParams) {
+  const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
+  return useQuery({
+    queryKey: ['form-submissions', 'inbox', clean],
+    queryFn: async (): Promise<ApiResponse<FormSubmission[]>> =>
+      apiGet<FormSubmission[]>('/forms/submissions', { params: clean }),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export interface SubmissionsSummary {
+  total: number;
+  forms: Array<{
+    formId: string;
+    name: string;
+    category: FormCategory | null;
+    archived: boolean;
+    count: number;
+    lastSubmittedAt: string | null;
+  }>;
+}
+
+/** Gap 036 — how many times each form was filled in over a date range. */
+export function useSubmissionsSummary(params: { from?: string; to?: string }) {
+  const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => !!v));
+  return useQuery({
+    queryKey: ['form-submissions', 'summary', clean],
+    queryFn: async () => (await apiGet<SubmissionsSummary>('/forms/submissions/summary', { params: clean })).data,
   });
 }
 
