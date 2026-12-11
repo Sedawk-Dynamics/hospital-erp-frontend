@@ -24,10 +24,24 @@ interface AppointmentTableProps {
   onPageChange: (page: number) => void;
   /** Lead with the queue token — the Walk In / Front Desk queues want it. */
   showToken?: boolean;
-  /** Copy for the empty state, so each queue can phrase it in its own terms. */
-  emptyMessage?: string;
+  /**
+   * The empty state, so each queue can phrase it in its own terms — and offer
+   * the action that fills it, or the filter that is hiding its rows.
+   */
+  emptyMessage?: React.ReactNode;
   /** Fired after any row action mutates, so the host can refresh its queries. */
   onChanged?: () => void;
+  /**
+   * The list could not be loaded. Shown as such, with a retry — not as an empty
+   * queue, which tells the desk there is nobody waiting when there may be.
+   */
+  isError?: boolean;
+  onRetry?: () => void;
+  /**
+   * Make the patient's name a button that picks them — the front desk
+   * workspace then shows their dues, last visit and actions.
+   */
+  onSelectPatient?: (patient: NonNullable<Appointment['patient']>) => void;
 }
 
 /** Normalize @db.Time() values (plain "HH:mm" or "HH:mm:ss") into ISO strings that formatTime24 can parse */
@@ -55,6 +69,9 @@ export function AppointmentTable({
   showToken = false,
   emptyMessage = 'No appointments found.',
   onChanged,
+  isError = false,
+  onRetry,
+  onSelectPatient,
 }: AppointmentTableProps) {
   const [tokenOf] = useState(() => (apt: Appointment) => {
     const a = apt as unknown as {
@@ -71,6 +88,24 @@ export function AppointmentTable({
         <div className="p-8 text-center">
           <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           <p className="mt-2 font-label text-sm text-on-surface-variant">Loading appointments...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError && appointments.length === 0) {
+    return (
+      <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary">
+        <div className="space-y-3 p-8 text-center font-label">
+          <p className="text-sm font-semibold text-on-surface">The list could not be loaded.</p>
+          <p className="text-xs text-on-surface-variant">
+            Check the connection and try again. Patients already booked are not affected.
+          </p>
+          {onRetry && (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -139,7 +174,20 @@ export function AppointmentTable({
                         </div>
                         <div>
                           <p className="flex items-center gap-1.5 font-label text-sm font-bold">
-                            {patient ? [patient.firstName, patient.lastName].filter(Boolean).join(' ') : 'Unknown'}
+                            {patient && onSelectPatient ? (
+                              <button
+                                type="button"
+                                onClick={() => onSelectPatient(patient)}
+                                className="text-left hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-none"
+                                title="Open this patient at the desk"
+                              >
+                                {[patient.firstName, patient.lastName].filter(Boolean).join(' ')}
+                              </button>
+                            ) : patient ? (
+                              [patient.firstName, patient.lastName].filter(Boolean).join(' ')
+                            ) : (
+                              'Unknown'
+                            )}
                             {isTemporaryPatient(patient) && (
                               <Badge variant="secondary" className="uppercase">Temp</Badge>
                             )}

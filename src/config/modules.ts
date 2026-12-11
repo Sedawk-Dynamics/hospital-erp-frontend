@@ -1,5 +1,6 @@
 import {
   Building2,
+  ConciergeBell,
   FileSpreadsheet,
   FlaskConical,
   ScanLine,
@@ -76,6 +77,10 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       { label: 'Patients', href: '/hospital/patients', icon: Users },
       { label: 'Patient Home', href: '/hospital/ip', icon: BedDouble },
       { label: 'Walk In', href: '/hospital/walkin', icon: Users },
+      // Item 028: search → book / walk-in → token → bill → print on one screen.
+      // The front desk also gets it as their Home; the cashier and the hospital
+      // admin reach it here (admin roles always pass restrictTo).
+      { label: 'Front Desk', href: '/hospital/front-desk', icon: ConciergeBell, restrictTo: ['front_desk', 'cashier'] },
       { label: 'Hospital Billing', href: '/hospital/billing', icon: Receipt },
       { label: 'Billing Transaction', href: '/hospital/transactions', icon: ArrowLeftRight },
       { label: 'Reports', href: '/hospital/reports', icon: BarChart3 },

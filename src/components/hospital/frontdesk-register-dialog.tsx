@@ -15,15 +15,20 @@ import {
   UserPlus, Search, Loader2, UserRound, Clock,
   CreditCard, Banknote, Smartphone, Building2,
   ChevronLeft, CheckCircle2, ArrowRight, Download,
+  CalendarCheck,
 } from 'lucide-react';
+import {
+  ID_PROOF_TYPES, ID_PROOF_VALUES, abhaProblem, formatAbhaInput, idNumberProblem, idProofLabel,
+  type IdProofType,
+} from '@/lib/identity-documents';
+import { useInsurers } from '@/hooks/use-insurance';
 
 import {
-  Dialog,
-  DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { PanelShell, PanelShellContent, type PanelPresentation } from '@/components/shared/panel-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -69,9 +74,63 @@ const patientSchema = z.object({
   relationship: z
     .enum(['self', 'spouse', 'child', 'parent', 'sibling', 'guardian', 'other'])
     .optional(),
+  // Item 025: identity, consent and insurance, captured with the registration.
+  idProofType: z.enum(ID_PROOF_VALUES).optional(),
+  nationalId: z.string().optional(),
+  abhaNumber: z.string().optional(),
+  consentGiven: z.boolean(),
+  consentBy: z.enum(['patient', 'guardian']),
+  guardianName: z.string().optional(),
+  hasInsurance: z.boolean(),
+  insurerId: z.string().optional(),
+  policyNumber: z.string().optional(),
+  policyValidFrom: z.string().optional(),
+  policyValidTo: z.string().optional(),
+}).superRefine((d, ctx) => {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+  // Same number rules as the API (lib/identity-documents mirrors them).
+  if (d.idProofType) {
+    const problem = idNumberProblem(d.idProofType, d.nationalId ?? '');
+    if (problem) issue('nationalId', problem);
+  } else if (d.nationalId?.trim()) {
+    issue('idProofType', 'Choose the type of ID');
+  }
+  if (d.abhaNumber?.trim()) {
+    const problem = abhaProblem(d.abhaNumber);
+    if (problem) issue('abhaNumber', problem);
+  }
+  if (!d.consentGiven) issue('consentGiven', 'The patient, or their guardian, has to agree before they are registered');
+  if (d.consentBy === 'guardian' && !d.guardianName?.trim()) issue('guardianName', "Enter the guardian's name");
+  if (d.hasInsurance) {
+    if (!d.insurerId) issue('insurerId', 'Choose the insurance company');
+    if (!d.policyNumber?.trim()) issue('policyNumber', 'Enter the policy number');
+    if (!d.policyValidFrom) issue('policyValidFrom', 'Enter the date the policy starts');
+    if (!d.policyValidTo) issue('policyValidTo', 'Enter the date the policy ends');
+    else if (d.policyValidFrom && d.policyValidTo < d.policyValidFrom) {
+      issue('policyValidTo', 'The end date must be on or after the start date');
+    }
+  }
 });
 
 type PatientFormData = z.infer<typeof patientSchema>;
+
+/** Where the API names a field, which form field shows the message. */
+const SERVER_FIELD: Record<string, keyof PatientFormData> = {
+  firstName: 'firstName',
+  lastName: 'lastName',
+  phone: 'phone',
+  email: 'email',
+  dateOfBirth: 'dateOfBirth',
+  idProofType: 'idProofType',
+  nationalId: 'nationalId',
+  abhaNumber: 'abhaNumber',
+  'consent.guardianName': 'guardianName',
+  'insurance.insurerId': 'insurerId',
+  'insurance.tpaId': 'insurerId',
+  'insurance.policyNumber': 'policyNumber',
+  'insurance.validFrom': 'policyValidFrom',
+  'insurance.validTo': 'policyValidTo',
+};
 
 const RELATIONSHIPS = [
   { value: 'self', label: 'Self (Account Holder)' },
@@ -178,7 +237,27 @@ interface DuplicateMatch {
   dateOfBirth: string | null;
   gender: string | null;
   phone: string | null;
+  /**
+   * What matched: the same name and date of birth, an ABHA number, an ID
+   * proof, or (gap 031) a name spelt another way with the same date of birth.
+   */
+  matchedOn: 'name_dob' | 'abha' | 'id_proof' | 'similar_name';
+  /**
+   * Two people can share a name and a birthday; they cannot share an ABHA or
+   * Aadhaar number. When false the only ways on are "use this patient" or
+   * correcting the number.
+   */
+  canRegisterAnyway: boolean;
 }
+
+const DUPLICATE_REASON: Record<DuplicateMatch['matchedOn'], string> = {
+  name_dob:
+    'Someone with the same name and date of birth is already registered at this hospital. Registering again would give one person a second file.',
+  abha: 'This ABHA number is already on this patient’s file at this hospital. If it was typed wrong, go back and correct it.',
+  id_proof: 'This ID number is already on this patient’s file at this hospital. If it was typed wrong, go back and correct it.',
+  similar_name:
+    'A patient with a similar name and the same date of birth is already registered here. If it is the same person, use their record; registering again would give them a second file.',
+};
 
 interface FrontDeskRegisterDialogProps {
   open: boolean;
@@ -186,6 +265,23 @@ interface FrontDeskRegisterDialogProps {
   onSuccess?: () => void;
   /** Pre-select patient mode: 'new' for registration, 'existing' for walk-in search */
   initialMode?: 'new' | 'existing';
+  /**
+   * After a new patient is registered, offer to book their OP visit (doctor,
+   * token, fee) on the same screen. Off where the next step is something else —
+   * the in-patient list goes on to admit them instead.
+   */
+  offerBookingAfterRegister?: boolean;
+  /**
+   * Open on the booking step for this patient — the front desk workspace has
+   * already found them, so the desk is not asked to search again.
+   */
+  initialPatient?: Patient | null;
+  /** 'sheet' opens from the right, keeping the workspace's patient header in view. */
+  presentation?: PanelPresentation;
+  /** A new (or temporary) patient is on file. */
+  onRegistered?: (patient: Patient) => void;
+  /** A visit was booked for this patient. */
+  onBooked?: (patient: Patient) => void;
 }
 
 // ============================================================
@@ -197,6 +293,11 @@ export function FrontDeskRegisterDialog({
   onOpenChange,
   onSuccess,
   initialMode = 'new',
+  offerBookingAfterRegister = true,
+  initialPatient = null,
+  presentation = 'dialog',
+  onRegistered,
+  onBooked,
 }: FrontDeskRegisterDialogProps) {
   const queryClient = useQueryClient();
 
@@ -257,8 +358,25 @@ export function FrontDeskRegisterDialog({
     const match = body?.code === 'DUPLICATE_PATIENT' ? body?.details?.patient : null;
     if (!match?.id) return false;
     retryRef.current = retry;
-    setDuplicate(match as DuplicateMatch);
+    setDuplicate({
+      ...match,
+      matchedOn: body.details.matchedOn ?? 'name_dob',
+      canRegisterAnyway: body.details.canRegisterAnyway ?? true,
+    } as DuplicateMatch);
     return true;
+  };
+
+  // A new patient was just registered: offer the visit (doctor, token, fee)
+  // on the same screen instead of closing and making the desk search for them.
+  const [registered, setRegistered] = useState<Patient | null>(null);
+
+  const bookForRegistered = () => {
+    if (!registered) return;
+    setSelectedPatient(registered);
+    setPatientQuery(`${[registered.firstName, registered.lastName].filter(Boolean).join(' ')} (${registered.mrn})`);
+    setMode('existing');
+    setRegistered(null);
+    setStep(1);
   };
 
   /** Carry on with the record that already exists. */
@@ -313,6 +431,7 @@ export function FrontDeskRegisterDialog({
     register,
     handleSubmit: handlePatientSubmit,
     setValue: setPatientValue,
+    setError: setPatientError,
     watch: watchPatient,
     reset: resetPatientForm,
     formState: { errors: patientErrors },
@@ -330,12 +449,67 @@ export function FrontDeskRegisterDialog({
       state: '',
       zipCode: '',
       relationship: 'self',
+      idProofType: undefined,
+      nationalId: '',
+      abhaNumber: '',
+      consentGiven: false,
+      consentBy: 'patient',
+      guardianName: '',
+      hasInsurance: false,
+      insurerId: '',
+      policyNumber: '',
+      policyValidFrom: '',
+      policyValidTo: '',
     },
   });
 
   const genderValue = watchPatient('gender');
   const phoneValue = watchPatient('phone') ?? '';
   const relationshipValue = watchPatient('relationship') ?? 'child';
+  const idProofType = watchPatient('idProofType');
+  const abhaValue = watchPatient('abhaNumber') ?? '';
+  const consentBy = watchPatient('consentBy');
+  const hasInsurance = watchPatient('hasInsurance');
+  const insurerId = watchPatient('insurerId') ?? '';
+
+  // Only fetched once the desk says the patient is insured.
+  const { data: insurersPage, isLoading: insurersLoading } = useInsurers(
+    { isActive: true, limit: 500 },
+    { enabled: open && hasInsurance },
+  );
+  const insurers = insurersPage?.data ?? [];
+
+  /**
+   * Put an API refusal next to the field it is about. Returns true when at
+   * least one message found its field, so the caller can keep the toast short.
+   */
+  const showServerFieldErrors = (err: unknown): boolean => {
+    const body = (err as {
+      response?: {
+        data?: {
+          message?: string;
+          errors?: { field?: string; message?: string }[];
+          details?: { field?: string };
+        };
+      };
+    })?.response?.data;
+    const named: { field: string; message: string }[] = [
+      ...(body?.errors ?? []).map((e) => ({
+        field: (e.field ?? '').replace(/^body\./, ''),
+        message: e.message ?? '',
+      })),
+      ...(body?.details?.field ? [{ field: body.details.field, message: body.message ?? '' }] : []),
+    ];
+    let placed = false;
+    for (const { field, message } of named) {
+      const target = SERVER_FIELD[field];
+      if (target && message) {
+        setPatientError(target, { type: 'server', message });
+        placed = true;
+      }
+    }
+    return placed;
+  };
 
   // Reset everything on close
   useEffect(() => {
@@ -343,6 +517,7 @@ export function FrontDeskRegisterDialog({
       setStep(0);
       setMode(initialMode);
       setDuplicate(null);
+      setRegistered(null);
       allowDuplicateRef.current = false;
       retryRef.current = null;
       setPatientQuery('');
@@ -366,6 +541,19 @@ export function FrontDeskRegisterDialog({
       resetPatientForm();
     }
   }, [open, resetPatientForm, initialMode]);
+
+  // Opened for a patient the desk has already found: straight to the doctor.
+  // Keyed on the id, so a refetch of the same patient does not reset the step.
+  useEffect(() => {
+    if (!open || !initialPatient) return;
+    setSelectedPatient(initialPatient);
+    setPatientQuery(
+      `${[initialPatient.firstName, initialPatient.lastName].filter(Boolean).join(' ')}${initialPatient.mrn ? ` (${initialPatient.mrn})` : ''}`,
+    );
+    setMode('existing');
+    setStep(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPatient?.id]);
 
   const handleClick=()=>{
     if (!registeredHere) {
@@ -469,39 +657,60 @@ export function FrontDeskRegisterDialog({
     setStep(1);
   };
 
-  // Register-patient box only registers the patient — booking an appointment is a
-  // separate action (from the walk-in / OP page: search the patient, pick a
-  // doctor, book). No appointment/payment steps here.
+  /** What POST /patients is sent for a new registration. */
+  const buildPatientPayload = (data: PatientFormData): Record<string, unknown> => {
+    const payload: Record<string, unknown> = {
+      firstName: data.firstName,
+      lastName: data.lastName,
+      gender: data.gender,
+      phone: data.phone,
+    };
+    if (data.dateOfBirth) payload.dateOfBirth = data.dateOfBirth;
+    if (data.email) payload.email = data.email;
+    if (data.address) payload.address = data.address;
+    if (data.city) payload.city = data.city;
+    if (data.state) payload.state = data.state;
+    if (data.zipCode) payload.zipCode = data.zipCode;
+    if (data.idProofType && data.nationalId?.trim()) {
+      payload.idProofType = data.idProofType;
+      payload.nationalId = data.nationalId.trim();
+    }
+    if (data.abhaNumber?.trim()) payload.abhaNumber = data.abhaNumber.trim();
+    payload.consent =
+      data.consentBy === 'guardian'
+        ? { givenBy: 'guardian', guardianName: data.guardianName?.trim() }
+        : { givenBy: 'patient' };
+    if (data.hasInsurance) {
+      payload.insurance = {
+        insurerId: data.insurerId,
+        policyNumber: data.policyNumber?.trim(),
+        validFrom: data.policyValidFrom,
+        validTo: data.policyValidTo,
+      };
+    }
+    // If the number already belongs to an account holder, add this patient
+    // under them with the chosen relationship. Otherwise the backend creates
+    // a new account holder from the phone number automatically.
+    if (matchedUser) {
+      payload.userId = matchedUser.id;
+      payload.relationship = data.relationship ?? 'other';
+    }
+    // Single use: the desk authorised THIS registration, not every later
+    // one in the same dialog. Consumed on read, so a retry that fails for
+    // some other reason cannot leave the duplicate guard disarmed.
+    if (allowDuplicateRef.current) {
+      allowDuplicateRef.current = false;
+      payload.allowDuplicate = true;
+    }
+    return payload;
+  };
+
+  // Registers the patient, then offers the next steps (doctor, token, fee) on
+  // this same screen — see `registered` below.
   const handleRegisterNewPatient = async (data: PatientFormData) => {
     try {
       setIsSubmitting(true);
-      const payload: Record<string, unknown> = {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        gender: data.gender,
-        phone: data.phone,
-      };
-      if (data.dateOfBirth) payload.dateOfBirth = data.dateOfBirth;
-      if (data.email) payload.email = data.email;
-      if (data.address) payload.address = data.address;
-      if (data.city) payload.city = data.city;
-      if (data.state) payload.state = data.state;
-      if (data.zipCode) payload.zipCode = data.zipCode;
-      // If the number already belongs to an account holder, add this patient
-      // under them with the chosen relationship. Otherwise the backend creates
-      // a new account holder from the phone number automatically.
-      if (matchedUser) {
-        payload.userId = matchedUser.id;
-        payload.relationship = data.relationship ?? 'other';
-      }
-      // Single use: the desk authorised THIS registration, not every later
-      // one in the same dialog. Consumed on read, so a retry that fails for
-      // some other reason cannot leave the duplicate guard disarmed.
-      if (allowDuplicateRef.current) {
-        allowDuplicateRef.current = false;
-        payload.allowDuplicate = true;
-      }
-      await apiPost<Patient>('/patients', payload);
+      const resp = await apiPost<Patient>('/patients', buildPatientPayload(data));
       queryClient.invalidateQueries({ queryKey: ['hospital'] });
       queryClient.invalidateQueries({ queryKey: ['patients'] });
       toast.success(
@@ -509,13 +718,19 @@ export function FrontDeskRegisterDialog({
           ? `Patient registered under ${[matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(' ')}'s account`
           : 'Patient registered successfully',
       );
-      onOpenChange(false);
       onSuccess?.();
+      if (resp.data?.id) onRegistered?.(resp.data);
+      if (offerBookingAfterRegister && resp.data?.id) setRegistered(resp.data);
+      else onOpenChange(false);
     } catch (e: any) {
       // A duplicate is a question for the desk, not an error to dismiss.
-      if (!captureDuplicate(e, () => void handleRegisterNewPatient(data))) {
-        toast.error(e?.response?.data?.message ?? 'Failed to register patient');
-      }
+      if (captureDuplicate(e, () => void handleRegisterNewPatient(data))) return;
+      const placed = showServerFieldErrors(e);
+      toast.error(
+        placed
+          ? 'Some details need correcting — see the highlighted fields'
+          : getApiErrorMessage(e, 'Failed to register patient'),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -551,6 +766,7 @@ export function FrontDeskRegisterDialog({
       );
       onOpenChange(false);
       onSuccess?.();
+      if (resp.data?.id) onRegistered?.(resp.data);
     } catch (e: any) {
       toast.error(e?.response?.data?.message ?? 'Failed to create temporary patient');
     } finally {
@@ -576,42 +792,11 @@ export function FrontDeskRegisterDialog({
     setIsSubmitting(true);
 
     try {
-      let patientId = selectedPatient?.id;
-
-      // Step 1: Create patient if new
-      if (mode === 'new' && !patientId) {
-        const patientData = watchPatient();
-        const payload: Record<string, unknown> = {
-          firstName: patientData.firstName,
-          lastName: patientData.lastName,
-          gender: patientData.gender,
-          phone: patientData.phone,
-        };
-        if (patientData.dateOfBirth) payload.dateOfBirth = patientData.dateOfBirth;
-        if (patientData.email) payload.email = patientData.email;
-        if (patientData.address) payload.address = patientData.address;
-        if (patientData.city) payload.city = patientData.city;
-        if (patientData.state) payload.state = patientData.state;
-        if (patientData.zipCode) payload.zipCode = patientData.zipCode;
-
-        // If the number belongs to an existing account holder, link this
-        // patient under them; otherwise the backend auto-creates the account.
-        if (matchedUser) {
-          payload.userId = matchedUser.id;
-          payload.relationship = patientData.relationship ?? 'other';
-        }
-        // Single use: the desk authorised THIS registration, not every later
-        // one in the same dialog. Consumed on read, so a retry that fails for
-        // some other reason cannot leave the duplicate guard disarmed.
-        if (allowDuplicateRef.current) {
-          allowDuplicateRef.current = false;
-          payload.allowDuplicate = true;
-        }
-
-        const patientResp = await apiPost<Patient>('/patients', payload);
-        patientId = patientResp.data?.id;
-        if (!patientId) throw new Error('Failed to create patient');
-      }
+      // The patient is on file by now: picked from search, or registered on
+      // step 0 first — registration is where ID proof, consent and insurance
+      // are captured and checked, so it is never skipped on the way here.
+      const patientId = selectedPatient?.id;
+      if (!patientId) throw new Error('Select or register the patient first');
 
       // Step 2: Create appointment
       const aptResp = await apiPost<Appointment>('/appointments', {
@@ -705,12 +890,9 @@ export function FrontDeskRegisterDialog({
 
       onOpenChange(false);
       onSuccess?.();
+      if (selectedPatient) onBooked?.(selectedPatient);
     } catch (err: any) {
-      if (!captureDuplicate(err, () => void handleFinalSubmit())) {
-        toast.error(
-          err?.response?.data?.message || err?.message || 'Failed to complete registration'
-        );
-      }
+      toast.error(getApiErrorMessage(err, 'Failed to book the appointment'));
     } finally {
       setIsSubmitting(false);
     }
@@ -742,31 +924,38 @@ export function FrontDeskRegisterDialog({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95">
+    <PanelShell presentation={presentation} open={open} onOpenChange={onOpenChange}>
+      <PanelShellContent
+        presentation={presentation}
+        className="sm:max-w-2xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
-            {step === 0
-              ? 'Patient Details'
-              : step === 1
-                ? 'Book Appointment'
-                : 'Payment'}
+            {registered
+              ? 'Patient Registered'
+              : step === 0
+                ? 'Patient Details'
+                : step === 1
+                  ? 'Book Appointment'
+                  : 'Payment'}
           </DialogTitle>
           <DialogDescription>
-            {step === 0
-              ? initialMode === 'new'
-                ? 'Fill in the new patient details below'
-                : 'Register a new patient or select an existing one'
-              : step === 1
-                ? 'Choose doctor, date, and time for the appointment'
-                : 'Select payment mode for the consultation'}
+            {registered
+              ? 'Book their visit now, or finish here'
+              : step === 0
+                ? initialMode === 'new'
+                  ? 'Fill in the new patient details below'
+                  : 'Register a new patient or select an existing one'
+                : step === 1
+                  ? 'Choose doctor, date, and time for the appointment'
+                  : 'Select payment mode for the consultation'}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Someone with this name and date of birth is already registered here.
-            Shown on whichever step raised it — registering on its own happens on
-            step 0, registering as part of a booking on step 2. */}
+        {/* Registration matched a patient already on file here — by name and
+            date of birth, ABHA number or ID proof. Raised on step 0, where new
+            patients are registered. */}
         {duplicate && (
           <div className="space-y-2.5 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-3">
             <div className="flex items-start gap-2.5">
@@ -774,8 +963,7 @@ export function FrontDeskRegisterDialog({
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-on-surface">Did you mean this patient?</p>
                 <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                  Someone with the same name and date of birth is already registered at this
-                  hospital. Registering again would give one person a second file.
+                  {DUPLICATE_REASON[duplicate.matchedOn]}
                 </p>
               </div>
             </div>
@@ -795,16 +983,19 @@ export function FrontDeskRegisterDialog({
               <Button type="button" variant="ghost" size="sm" onClick={() => setDuplicate(null)}>
                 Back to form
               </Button>
-              {/* Twins, or a father and son sharing a birthday, do exist. */}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={registerAnyway}
-                disabled={isSubmitting}
-              >
-                Register anyway
-              </Button>
+              {/* Twins, or a father and son sharing a birthday, do exist. Two
+                  people sharing an ABHA or Aadhaar number do not. */}
+              {duplicate.canRegisterAnyway && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={registerAnyway}
+                  disabled={isSubmitting}
+                >
+                  Register anyway
+                </Button>
+              )}
               <Button type="button" size="sm" onClick={useExistingPatient}>
                 Use this patient
               </Button>
@@ -813,9 +1004,53 @@ export function FrontDeskRegisterDialog({
         )}
 
         {/* ════════════════════════════════════════════════ */}
+        {/* Registered: what happens next, on the same screen */}
+        {/* ════════════════════════════════════════════════ */}
+        {registered && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              <div className="min-w-0">
+                <p className="font-label text-sm font-bold text-on-surface">
+                  {[registered.firstName, registered.lastName].filter(Boolean).join(' ')} is registered
+                </p>
+                <p className="font-label text-xs text-on-surface-variant">
+                  MRN {registered.mrn}
+                  {registered.phone ? ` · ${registered.phone}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Next</p>
+              <button
+                type="button"
+                onClick={bookForRegistered}
+                className="flex w-full items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-left transition-colors hover:bg-primary/10"
+              >
+                <CalendarCheck className="h-5 w-5 shrink-0 text-primary" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-label text-sm font-bold text-on-surface">Book a doctor</p>
+                  <p className="font-label text-xs text-on-surface-variant">
+                    Choose the doctor and time, issue the queue token and collect the consultation fee
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+              </button>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════ */}
         {/* STEP 0: Patient */}
         {/* ════════════════════════════════════════════════ */}
-        {step === 0 && (
+        {step === 0 && !registered && (
           <div className="space-y-4">
             {/* Toggle: New / Existing — only shown for walk-in mode */}
             {initialMode === 'existing' && (
@@ -1149,6 +1384,88 @@ export function FrontDeskRegisterDialog({
                   </div>
                 </div>
 
+                {/* ID proof & ABHA — optional, but checked when given, and both
+                    are matched against patients already on file. */}
+                {!isTemporary && (
+                  <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      ID Proof &amp; ABHA (Optional)
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>ID proof</Label>
+                        <Select
+                          value={idProofType ?? 'none'}
+                          onValueChange={(v: string | null) => {
+                            if (!v || v === 'none') {
+                              setPatientValue('idProofType', undefined, { shouldValidate: true });
+                              setPatientValue('nationalId', '');
+                            } else {
+                              setPatientValue('idProofType', v as IdProofType, { shouldValidate: !!patientErrors.nationalId });
+                            }
+                          }}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue>
+                              {(v: string) => (!v || v === 'none' ? 'None' : idProofLabel(v as IdProofType))}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">None</SelectItem>
+                            {ID_PROOF_TYPES.map((t) => (
+                              <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {patientErrors.idProofType && (
+                          <p className="text-xs text-destructive">{patientErrors.idProofType.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="fd-nationalId">
+                          {idProofType ? `${idProofLabel(idProofType)} number` : 'ID number'}
+                        </Label>
+                        <Input
+                          id="fd-nationalId"
+                          disabled={!idProofType}
+                          autoComplete="off"
+                          placeholder={
+                            idProofType
+                              ? ID_PROOF_TYPES.find((t) => t.value === idProofType)?.placeholder
+                              : 'Choose the ID type first'
+                          }
+                          {...register('nationalId')}
+                        />
+                        {patientErrors.nationalId && (
+                          <p className="text-xs text-destructive">{patientErrors.nationalId.message}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fd-abha">ABHA number</Label>
+                      <Input
+                        id="fd-abha"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="12-3456-7890-1234"
+                        value={abhaValue}
+                        onChange={(e) =>
+                          setPatientValue('abhaNumber', formatAbhaInput(e.target.value), {
+                            shouldValidate: !!patientErrors.abhaNumber,
+                          })
+                        }
+                      />
+                      {patientErrors.abhaNumber ? (
+                        <p className="text-xs text-destructive">{patientErrors.abhaNumber.message}</p>
+                      ) : (
+                        <p className="text-[11px] text-on-surface-variant">
+                          The 14-digit Ayushman Bharat Health Account number, if the patient has one.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Address (collapsed) */}
                 <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -1163,6 +1480,132 @@ export function FrontDeskRegisterDialog({
                     <Input placeholder="Zip Code" {...register('zipCode')} />
                   </div>
                 </div>
+
+                {/* Insurance — saved as the patient's policy, so billing and the
+                    insurance desk see it without asking again. */}
+                {!isTemporary && (
+                  <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
+                    <label className="flex cursor-pointer items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-input accent-primary"
+                        {...register('hasInsurance')}
+                      />
+                      <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Patient has health insurance
+                      </span>
+                    </label>
+
+                    {hasInsurance && (
+                      insurersLoading ? (
+                        <div className="flex items-center gap-2 text-xs text-on-surface-variant">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading insurance companies…
+                        </div>
+                      ) : insurers.length === 0 ? (
+                        <p className="rounded-lg bg-surface-container/60 px-3 py-2.5 text-xs text-on-surface-variant">
+                          No insurance companies are set up for this hospital yet. Untick this to register
+                          the patient now, and ask a hospital admin to add the insurer under Insurance →
+                          Insurers so the policy can be added to the patient&apos;s file.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="col-span-2 space-y-1.5 sm:col-span-1">
+                            <Label>Insurance company *</Label>
+                            <Select
+                              value={insurerId}
+                              onValueChange={(v: string | null) =>
+                                setPatientValue('insurerId', v ?? '', { shouldValidate: !!patientErrors.insurerId })
+                              }
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue placeholder="Choose insurer">
+                                  {insurers.find((i) => i.id === insurerId)?.name}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {insurers.map((i) => (
+                                  <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            {patientErrors.insurerId && (
+                              <p className="text-xs text-destructive">{patientErrors.insurerId.message}</p>
+                            )}
+                          </div>
+                          <div className="col-span-2 space-y-1.5 sm:col-span-1">
+                            <Label htmlFor="fd-policyNumber">Policy number *</Label>
+                            <Input id="fd-policyNumber" autoComplete="off" {...register('policyNumber')} />
+                            {patientErrors.policyNumber && (
+                              <p className="text-xs text-destructive">{patientErrors.policyNumber.message}</p>
+                            )}
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="fd-policyFrom">Valid from *</Label>
+                            <Input id="fd-policyFrom" type="date" {...register('policyValidFrom')} />
+                            {patientErrors.policyValidFrom && (
+                              <p className="text-xs text-destructive">{patientErrors.policyValidFrom.message}</p>
+                            )}
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="fd-policyTo">Valid to *</Label>
+                            <Input id="fd-policyTo" type="date" {...register('policyValidTo')} />
+                            {patientErrors.policyValidTo && (
+                              <p className="text-xs text-destructive">{patientErrors.policyValidTo.message}</p>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+
+                {/* Consent — required for a full registration. A temporary
+                    record is often someone who cannot consent yet. */}
+                {!isTemporary && (
+                  <div
+                    className={cn(
+                      'rounded-lg border p-3 space-y-2.5',
+                      patientErrors.consentGiven ? 'border-destructive/60' : 'border-primary/30',
+                    )}
+                  >
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+                        {...register('consentGiven')}
+                      />
+                      <div>
+                        <p className="text-sm font-semibold text-on-surface">Consent *</p>
+                        <p className="text-xs text-on-surface-variant">
+                          The patient agrees to be examined and treated at this hospital, and to the
+                          hospital keeping their health record.
+                        </p>
+                      </div>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-4 pl-7 text-xs text-on-surface-variant">
+                      <span>Given by</span>
+                      <label className="flex cursor-pointer items-center gap-1.5">
+                        <input type="radio" value="patient" className="accent-primary" {...register('consentBy')} />
+                        The patient
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-1.5">
+                        <input type="radio" value="guardian" className="accent-primary" {...register('consentBy')} />
+                        A guardian (child, or patient unable to consent)
+                      </label>
+                    </div>
+                    {consentBy === 'guardian' && (
+                      <div className="space-y-1.5 pl-7">
+                        <Input placeholder="Guardian's full name" {...register('guardianName')} />
+                        {patientErrors.guardianName && (
+                          <p className="text-xs text-destructive">{patientErrors.guardianName.message}</p>
+                        )}
+                      </div>
+                    )}
+                    {patientErrors.consentGiven && (
+                      <p className="pl-7 text-xs text-destructive">{patientErrors.consentGiven.message}</p>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {isTemporary ? (
@@ -1192,6 +1635,18 @@ export function FrontDeskRegisterDialog({
         {/* ════════════════════════════════════════════════ */}
         {step === 1 && (
           <div className="space-y-4">
+            {/* Who this booking is for — the search is a step behind. */}
+            {selectedPatient && (
+              <div className="flex items-center gap-2 rounded-lg bg-surface-container-low px-3 py-2 font-label text-xs">
+                <UserRound className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="text-on-surface-variant">For</span>
+                <span className="font-semibold text-on-surface">
+                  {[selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ')}
+                </span>
+                {selectedPatient.mrn && <span className="text-on-surface-variant">· {selectedPatient.mrn}</span>}
+              </div>
+            )}
+
             {/* Doctor Selection */}
             <div className="space-y-1.5">
               <Label className="font-label text-xs font-semibold text-on-surface-variant">
@@ -1604,8 +2059,8 @@ export function FrontDeskRegisterDialog({
             </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </PanelShellContent>
+    </PanelShell>
 
     <EmergencyIntakeDialog
       open={emergencyOpen}

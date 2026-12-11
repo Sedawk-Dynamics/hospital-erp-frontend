@@ -24,6 +24,7 @@ import {
   CalendarDays,
   FileText,
   FlaskConical,
+  GitMerge,
   IndianRupee,
   Loader2,
   Pill,
@@ -114,9 +115,29 @@ export function PatientFileView({ patientId, backHref }: { patientId: string; ba
 
   const p = data.patient;
   const name = `${p.firstName} ${p.lastName ?? ''}`.trim();
+  const mergedInto = data.merge?.mergedInto ?? null;
+  const previousRecords = data.merge?.previousRecords;
 
   return (
     <div className="space-y-4 animate-fade-in-up">
+      {/* Gap 031: a duplicate merged away. Its history now lives on the other record. */}
+      {mergedInto && (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900"
+          role="status"
+        >
+          <GitMerge className="h-4 w-4 shrink-0" />
+          <span className="flex-1">
+            This record was merged into {mergedInto.mrn}
+            {mergedInto.mergedAt ? ` on ${formatDate(mergedInto.mergedAt)}` : ''}. Its visits, bills and reports are
+            on that record now.
+          </span>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`${backHref}/${mergedInto.id}`} />}>
+            Open {mergedInto.mrn}
+          </Button>
+        </div>
+      )}
+
       {/* ── Header ── */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
@@ -139,7 +160,7 @@ export function PatientFileView({ patientId, backHref }: { patientId: string; ba
               )}
               {!p.isActive && (
                 <Badge variant="outline" className="text-[10px]">
-                  Inactive
+                  {mergedInto ? 'Merged' : 'Inactive'}
                 </Badge>
               )}
               {data.status.currentlyAdmitted && (
@@ -153,6 +174,11 @@ export function PatientFileView({ patientId, backHref }: { patientId: string; ba
               {p.bloodGroup ? ` · ${p.bloodGroup}` : ''}
               {p.phone ? ` · ${p.phone}` : ''}
             </p>
+            {!!previousRecords?.length && (
+              <p className="text-xs text-muted-foreground" data-testid="previous-mrns">
+                Previous MRNs: {previousRecords.map((r) => r.mrn).join(', ')}
+              </p>
+            )}
           </div>
         </div>
 

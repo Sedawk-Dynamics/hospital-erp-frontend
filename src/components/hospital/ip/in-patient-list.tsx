@@ -2253,6 +2253,7 @@ export function InPatientList() {
         open={registerNewOpen}
         onOpenChange={setRegisterNewOpen}
         initialMode="new"
+        offerBookingAfterRegister={false}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['patients'] });
           queryClient.invalidateQueries({ queryKey: ['hospital'] });

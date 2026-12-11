@@ -34,6 +34,14 @@ export interface PatientVisitStatus {
   settings: RegistrationFeeSettings;
   /** What the booking screen should pre-tick. */
   suggestCharge: boolean;
+  /**
+   * The most recent encounter before today, and who saw them. `lastVisitAt`
+   * counts a booking for today; the front desk header wants the one before.
+   * Absent from servers older than item 028.
+   */
+  previousVisitAt?: string | null;
+  previousVisitKind?: 'appointment' | 'visit' | 'admission' | null;
+  previousVisitDoctor?: string | null;
 }
 
 export function useRegistrationFeeSettings() {

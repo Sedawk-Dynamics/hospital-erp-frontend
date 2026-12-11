@@ -176,6 +176,12 @@ export interface PatientEmergencyContact {
   address?: string;
 }
 
+/**
+ * Why a patient is in a search result (gap 031): an identifier matched exactly,
+ * the name matched, or the name is the typed one spelt another way.
+ */
+export type PatientMatchedBy = 'mrn' | 'old_mrn' | 'abha' | 'phone' | 'name' | 'similar_name' | 'other';
+
 export interface Patient {
   id: string;
   mrn: string;
@@ -210,6 +216,10 @@ export interface Patient {
   insurancePolicyNumber?: string;
   avatar?: string;
   isActive: boolean;
+  /** Gap 031: set on search results — when they were last seen, and why they matched. */
+  lastVisitAt?: string | null;
+  matchedBy?: PatientMatchedBy;
+  matchedOldMrn?: string | null;
   allergies?: PatientAllergy[];
   emergencyContacts?: PatientEmergencyContact[];
   documents?: Array<{ id: string; title: string; type: string; fileUrl: string; fileName: string; createdAt: string }>;

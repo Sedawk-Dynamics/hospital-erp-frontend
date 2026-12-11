@@ -417,13 +417,17 @@ export function useInsuranceDashboard(filters?: ReportFilters) {
 // Insurers
 // ============================================================
 
-export function useInsurers(params?: { isActive?: boolean; search?: string; page?: number; limit?: number }) {
+export function useInsurers(
+  params?: { isActive?: boolean; search?: string; page?: number; limit?: number },
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: insuranceKeys.insurers(params as Record<string, unknown>),
     queryFn: async () => {
       const res = await apiGet<Insurer[]>('/insurance/insurers', { params });
       return { data: res.data, meta: res.meta! };
     },
+    enabled: options?.enabled ?? true,
   });
 }
 

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '@/lib/api';
-import type { Appointment, Patient, DoctorProfile, Bill, Payment, CollectionSummary, CreditSettlement } from '@/types';
+import type { Appointment, Patient, PatientMatchedBy, DoctorProfile, Bill, Payment, CollectionSummary, CreditSettlement } from '@/types';
 
 // ============================================================
 // Query Keys
@@ -156,6 +156,11 @@ export interface GlobalPatientMatch {
   phone: string | null;
   mrn: string | null;
   hospital: string;
+  /** Gap 031. */
+  photoUrl?: string | null;
+  lastVisitAt?: string | null;
+  matchedBy?: PatientMatchedBy;
+  matchedOldMrn?: string | null;
 }
 
 /** Cross-hospital patient search for the appointment / admit pickers. */
