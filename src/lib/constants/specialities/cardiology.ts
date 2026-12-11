@@ -6,7 +6,7 @@ export const cardiologyCathLab: SpecialtyCategories = {
       heading: '12-Lead ECG Quantitative Intervals & STEMI India Localization',
       inputs: [
         {
-          key: 'rhythm',
+          key: 'underlyingRhythm',
           label: 'Underlying Rhythm',
           type: 'select',
           options: [
@@ -45,6 +45,7 @@ export const cardiologyCathLab: SpecialtyCategories = {
       heading: 'IAE Structured Transthoracic 2D Echo',
       inputs: [
         { key: 'lvef', label: 'Biplane LVEF', type: 'number', unit: '%' },
+         { key: 'hfPhenotype', label: 'HF Phenotype (from LVEF)', type: 'text', auto: true },
         { key: 'lvidd', label: 'LVIDd', type: 'number', unit: 'mm' },
         { key: 'lvids', label: 'LVIDs', type: 'number', unit: 'mm' },
         { key: 'laSize', label: 'LA Size', type: 'number', unit: 'mm' },
@@ -55,18 +56,18 @@ export const cardiologyCathLab: SpecialtyCategories = {
           label: 'Regional Wall Motion Abnormality (RWMA)',
           type: 'textarea',
         },
-        { key: 'aorticPericardiumIvc', label: 'Aortic Valve & Pericardium / IVC', type: 'text' },
+        { key: 'aorticPericardiumIvc', label: 'Aortic Valve & Pericardium / IVC', type: 'textarea' },
         {
           key: 'lvDiastolicFunction',
           label: 'LV Diastolic Function & E/e′ Filling Pressure',
-          type: 'text',
+          type: 'textarea',
         },
         {
           key: 'valveMorphology',
           label: 'Mitral / Tricuspid / Rheumatic Valve Morphology',
-          type: 'text',
+          type: 'textarea',
         },
-        { key: 'hfPhenotype', label: 'HF Phenotype (from LVEF)', type: 'text', auto: true },
+       
       ],
     },
   ],
@@ -75,25 +76,25 @@ export const cardiologyCathLab: SpecialtyCategories = {
       heading: 'Coronary Angiography (CAG) & NPPA Drug-Eluting Stent (DES) Log',
       inputs: [
         {
-          key: 'arterialAccess',
+          key: 'arterialAccessRoute',
           label: 'Arterial Access Route',
           type: 'select',
           options: ['Right Transradial (6Fr)', 'Distal Snuffbox Radial', 'Right Femoral (7Fr)'],
         },
         {
-          key: 'contrastVolume',
+          key: 'contrast',
           label: 'Iohexol / Iodixanol Contrast',
           type: 'number',
           unit: 'mL',
         },
         {
-          key: 'baselineCreatinine',
+          key: 'baselineSerumCreatinine',
           label: 'Baseline Serum Creatinine',
           type: 'number',
           unit: 'mg/dL',
         },
-        { key: 'mehranCin', label: 'Mehran CIN Risk Score', type: 'number' },
-        { key: 'coronaryTreeSummary', label: 'Coronary Tree & Lesion Summary', type: 'text' },
+        { key: 'mehranCinRiskScore', label: 'Mehran CIN Risk Score', type: 'number',auto:true },
+        { key: 'coronaryTreeSummary', label: 'Coronary Tree & Lesion Summary', type: 'textarea' },
         {
           key: 'stentLog',
           label: 'Stent Log',

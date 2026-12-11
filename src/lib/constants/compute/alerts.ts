@@ -3,6 +3,30 @@ import { unwrap } from './shared';
 import { pulmonologyCompute } from './pulmonology';
 
 export const FIELD_ALERT: Record<string, FieldAlertFn> = {
+  // DLCO (% predicted): grade diffusion capacity.
+  dlcoPercent: (value) => {
+    const n = Number(value);
+    if (value === '' || value == null || Number.isNaN(n)) return null;
+    if (n >= 80) return { text: 'Normal diffusion', tone: 'green' };
+    if (n >= 60) return { text: 'Mild diffusion defect', tone: 'amber' };
+    if (n >= 40) return { text: 'Moderate diffusion defect', tone: 'amber' };
+    return { text: 'Severe diffusion impairment', tone: 'red' };
+  },
+  // TLC (% predicted): restriction vs hyperinflation.
+  tlcPercent: (value) => {
+    const n = Number(value);
+    if (value === '' || value == null || Number.isNaN(n)) return null;
+    if (n < 80) return { text: 'True Restrictive Defect', tone: 'red' };
+    if (n <= 120) return { text: 'Normal TLC', tone: 'green' };
+    return { text: 'Pulmonary Hyperinflation', tone: 'amber' };
+  },
+  // 6MWT distance: < 350 m → reduced exercise capacity.
+  distanceWalked: (value) => {
+    const n = Number(value);
+    if (value === '' || value == null || Number.isNaN(n)) return null;
+    if (n < 350) return { text: 'Reduced exercise capacity <350m', tone: 'amber' };
+    return null;
+  },
   // 6MWT: drop ≥ 4% OR Nadir ≤ 88% → exertional desaturation.
   desatDrop: (value, values) => {
     const drop = Number(value);
@@ -49,9 +73,9 @@ export const FIELD_ALERT: Record<string, FieldAlertFn> = {
     if (value === '' || value === null || value === undefined) return null;
     const s = Number(value);
     if (Number.isNaN(s)) return null;
-    if (s <= 1) return { text: 'CURB-65 ≤1: Low — outpatient management.', tone: 'green' };
-    if (s === 2) return { text: 'CURB-65 2: Moderate — admit to ward.', tone: 'amber' };
-    return { text: 'CURB-65 ≥3: Severe — consider ICU.', tone: 'red' };
+    if (s <= 1) return { text: '0–1: Low risk (<3%) — Outpatient oral Rx.', tone: 'green' };
+    if (s === 2) return { text: '2: Moderate risk (9%) — Inpatient ward.', tone: 'amber' };
+    return { text: '≥3: Severe CAP (15–40%) — Urgent ICU/HDU.', tone: 'red' };
   },
   ecog: (value) => {
     const v = String(value ?? '');
@@ -84,8 +108,7 @@ export const FIELD_ALERT: Record<string, FieldAlertFn> = {
     if (v === '' || v === null || v === undefined) return null;
     const q = Number(v);
     if (Number.isNaN(q)) return null;
-    if (q >= 500) return { text: 'QTc ≥500 ms: Prolonged — Torsades risk. Review QT-prolonging drugs & electrolytes.', tone: 'red' };
-    if (q >= 460) return { text: 'QTc 460–499 ms: Borderline prolonged.', tone: 'amber' };
+    if (q >= 450) return { text: 'QTc ≥500 ms: Prolonged — Torsades risk.', tone: 'red' };
     return null;
   },
   nasScore: (value) => {
