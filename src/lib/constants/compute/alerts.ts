@@ -138,14 +138,120 @@ export const FIELD_ALERT: Record<string, FieldAlertFn> = {
       tone: 'red',
     };
   },
+  insufflationPressure: (value) => {
+    if (value === '' || value === null || value === undefined) return null;
+    const p = Number(value);
+    if (Number.isNaN(p)) return null;
+    if (p > 15) return { text: 'Elevated Pressure (> 15 mmHg)', tone: 'red' };
+    if (p < 10) return { text: 'Low-Pressure Pneumoperitoneum (< 10 mmHg)', tone: 'amber' };
+    return { text: 'Target Pneumoperitoneum', tone: 'green' };
+  },
+  // IMNCI rehydration plan: dose/volume depend on dosing weight (kg) and age (months).
+  imnciPlan: (value, values) => {
+    const wt = Number(unwrap(values.dosingWeight));
+    const ageM = Number(unwrap(values.age));
+    // Weight-based volume: show the computed mL once a weight is entered, else the formula.
+    const vol = (mult: number) => (Number.isNaN(wt) ? `wt × ${mult}` : String(Math.round(wt * mult)));
+
+    if (value === 'IMNCI Plan A') {
+      const ors = Number.isNaN(ageM)
+        ? '50–100 mL (<24m) / 100–200 mL (≥24m)'
+        : ageM < 24
+          ? '50–100 mL'
+          : '100–200 mL';
+      const zinc = Number.isNaN(ageM) ? '10mg (<6m) / 20mg' : ageM < 6 ? '10mg' : '20mg';
+      return {
+        text: `Plan A — No Dehydration (Home ORT): give ${ors} WHO ORS after each loose stool + Zinc ${zinc} OD × 14d.`,
+        tone: 'green',
+      };
+    }
+    if (value === 'IMNCI Plan B') {
+      return {
+        text: `Plan B — Some Dehydration (ORT Corner 4h): ORS = ${vol(75)} mL (75 mL/kg) over 4h; reassess hydration & skin pinch at 4h + Zinc 20mg OD × 14d.`,
+        tone: 'amber',
+      };
+    }
+    if (value === 'IMNCI Plan C') {
+      const bolus1Time = Number.isNaN(ageM)
+        ? '1h (<12m) / 30 min (≥12m)'
+        : ageM < 12
+          ? '1h'
+          : '30 min';
+      return {
+        text: `Plan C — Severe Dehydration (IV Ringer Lactate): Bolus-1 = ${vol(30)} mL over ${bolus1Time}, then Bolus-2 = ${vol(70)} mL.`,
+        tone: 'red',
+      };
+    }
+    return null;
+  },
 };
 
 export const TABLE_CELL_COMPUTE: Record<string, TableCellComputeFn> = {
+  // Liquid formulary strength = concentration (mg) ÷ vehicle (mL).
+  strengthMgMl: (row) => {
+    const mg = Number(unwrap(row.concentrationMg));
+    const ml = Number(unwrap(row.concentrationMl));
+    if (Number.isNaN(mg) || Number.isNaN(ml) || ml <= 0) return { text: '—', tone: 'muted' };
+    return { text: `${+(mg / ml).toFixed(2)} mg/mL`, tone: 'green' };
+  },
   lateralization: (row) => {
     const r = String(row.rightLimb ?? '').trim();
     const l = String(row.leftLimb ?? '').trim();
     if (!r || !l) return { text: '—', tone: 'muted' };
     if (r === l) return { text: 'Symmetric', tone: 'green' };
     return { text: `Asymmetric (R ${r} vs L ${l})`, tone: 'amber' };
+  },
+  // Single dose (mg) = dosing weight (kg, a top-level field) × target mg/kg/dose (this row).
+  singleDoseMg: (row, values) => {
+    const wt = Number(unwrap(values.dosingWeight));
+    const target = Number(unwrap(row.targetMgKgDose));
+    if (Number.isNaN(wt) || Number.isNaN(target)) return { text: '—', tone: 'muted' };
+    return { text: `${+(wt * target).toFixed(2)} mg`, tone: 'green' };
+  },
+  // mL per dose = single dose (mg) ÷ strength (mg/mL). Both are themselves derived,
+  // so recompute from base inputs — computed cells are not stored on the row.
+  mlPerDose: (row, values) => {
+    const wt = Number(unwrap(values.dosingWeight));
+    const target = Number(unwrap(row.targetMgKgDose));
+    const mg = Number(unwrap(row.concentrationMg));
+    const ml = Number(unwrap(row.concentrationMl));
+    if (Number.isNaN(wt) || Number.isNaN(target) || Number.isNaN(mg) || Number.isNaN(ml) || mg <= 0 || ml <= 0)
+      return { text: '—', tone: 'muted' };
+    const singleDose = wt * target; // mg
+    const strength = mg / ml; // mg/mL
+    return { text: `${+(singleDose / strength).toFixed(2)} mL`, tone: 'green' };
+  },
+  // Total daily dose (mg) = wt × target × doses/24h, and it carries the cap alert:
+  // actual vs max mg/kg/day (cap × wt, since the cap is per-kg). No separate column.
+  totalDailyMg: (row, values) => {
+    const wt = Number(unwrap(values.dosingWeight));
+    const target = Number(unwrap(row.targetMgKgDose));
+    const doses = Number(unwrap(row.doses24h));
+    if ([wt, target, doses].some((n) => Number.isNaN(n)) || wt <= 0)
+      return { text: '—', tone: 'muted' };
+    const actualMg = wt * target * doses; // mg/day
+    const base = `${+actualMg.toFixed(2)} mg`;
+    const cap = Number(unwrap(row.maxMgKgDay));
+    if (Number.isNaN(cap)) return { text: base, tone: 'amber' };
+    const capMg = cap * wt; // cap → mg/day
+    if (actualMg > capMg) return { text: `${base} — exceeds max ${cap} mg/kg/day`, tone: 'red' };
+    if (actualMg === capMg) return { text: `${base} — at limit (${cap} mg/kg/day)`, tone: 'amber' };
+    return { text: base, tone: 'green' };
+  },
+  // Total daily volume (mL) = mL/dose × doses/24h. mL/dose is itself derived, so
+  // recompute it from base inputs (computed cells are not stored on the row).
+  totalDailyMl: (row, values) => {
+    const wt = Number(unwrap(values.dosingWeight));
+    const target = Number(unwrap(row.targetMgKgDose));
+    const mg = Number(unwrap(row.concentrationMg));
+    const ml = Number(unwrap(row.concentrationMl));
+    const doses = Number(unwrap(row.doses24h));
+    if (
+      Number.isNaN(wt) || Number.isNaN(target) || Number.isNaN(mg) ||
+      Number.isNaN(ml) || Number.isNaN(doses) || mg <= 0 || ml <= 0
+    )
+      return { text: '—', tone: 'muted' };
+    const mlPerDose = (wt * target) / (mg / ml);
+    return { text: `${+(mlPerDose * doses).toFixed(2)} mL`, tone: 'green' };
   },
 };

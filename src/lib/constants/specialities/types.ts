@@ -15,6 +15,7 @@ export interface SpecialtyField {
   label: string;
   value?:string;
   type: FieldType;
+  description?: string; // optional sub-label shown under the field label
   unit?: string;
   options?: string[];
   nowButton?: boolean;

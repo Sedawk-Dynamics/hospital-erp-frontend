@@ -77,24 +77,29 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
     for (const a of Object.keys(specialityCalculated ?? {})) {
       update[a] = specialityCalculated[a](values);
     }
-    const changed = Object.keys(update).some((a) => values[a] !== update[a]);
+    // Compare by unwrapped value, not reference: a compute may return a fresh
+    // { value, unit } object each run, which would never === the stored one and
+    // would loop setValues forever.
+    const unwrapVal = (x: unknown) =>
+      x && typeof x === 'object' && 'value' in x ? (x as { value: unknown }).value : x;
+    const changed = Object.keys(update).some((a) => unwrapVal(values[a]) !== unwrapVal(update[a]));
     if (changed) setValues((prev) => ({ ...prev, ...update }));
   }, [values, speciality])
 
   return (
-    <div className="overflow-hidden rounded-xl border border-primary/20 bg-primary/5">
+    <div className="overflow-hidden rounded-xl border border-emerald-200 bg-primary/5">
       <div
         role="button"
         tabIndex={0}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-primary/10"
+        className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-emerald-100/20"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
-          <Stethoscope className="h-4 w-4" />
-        </span>
+        <Stethoscope className="h-4 w-4 text-emerald-600" />
         <div className="flex-1">
-          <h3 className="text-sm font-semibold leading-tight">Specialities Specific Consultation</h3>
-          <p className="text-xs text-muted-foreground">{specialtyLabel(speciality)}</p>
+          <h3 className="text-sm font-medium leading-tight">
+            Speciality Consultation
+            <span className="ml-2 font-normal text-muted-foreground">· {specialtyLabel(speciality)}</span>
+          </h3>
         </div>
         <ChevronDown
           className={cn(
@@ -105,7 +110,7 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
       </div>
 
       {open && (
-        <div className="border-t border-primary/15 px-4 py-4">
+        <div className="border-t border-emerald-200 px-4 py-4">
           {categoryKeys.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               No specialty inputs configured yet.
@@ -119,7 +124,7 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
                 className="grid gap-2"
                 style={{ gridTemplateColumns: `repeat(${categoryKeys.length}, minmax(0, 1fr))` }}
               >
-                {categoryKeys.map((catKey, ci) => {
+                {categoryKeys.map((catKey) => {
                   const isActive = catKey === active;
                   return (
                     <button
@@ -127,20 +132,12 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
                       type="button"
                       onClick={() => setActiveCat(catKey)}
                       className={cn(
-                        'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
+                        'rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors',
                         isActive
-                          ? 'border-primary bg-primary text-primary-foreground shadow-sm text-left'
-                          : 'border-border bg-card text-left text-foreground hover:border-primary/40 hover:bg-primary/10',
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-card text-muted-foreground hover:bg-muted/50',
                       )}
                     >
-                      <span
-                        className={cn(
-                          'flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-semibold',
-                          isActive ? 'bg-primary-foreground/20' : 'bg-primary/10 text-primary',
-                        )}
-                      >
-                        {String(ci + 1).padStart(2, '0')}
-                      </span>
                       {categoryLabels[catKey] ?? catKey}
                     </button>
                   );
@@ -175,9 +172,9 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
             return (
               <div key={gi} className="mt-5 space-y-3">
                 {group.heading && (
-                  <div className="flex items-center gap-2 border-l-4 border-primary bg-primary/10 px-3 py-2">
-                    <h4 className="text-xs font-bold text-primary">{group.heading}</h4>
-                  </div>
+                  <h4 className="border-b border-emerald-200 pb-1.5 text-xs font-bold uppercase tracking-wide text-black">
+                    {group.heading}
+                  </h4>
                 )}
                 {otherInputs.length > 0 && (
                   <div
@@ -218,7 +215,7 @@ export function SpecialityInputs({ speciality, visitId }: SpecialityInputsProps)
           })}
 
           {categoryKeys.length > 0 && (
-            <div className="mt-6 flex justify-end border-t border-primary/15 pt-4">
+            <div className="mt-6 flex justify-end border-t border-emerald-200 pt-4">
               <Button
                 type="button"
                 size="sm"
@@ -268,11 +265,11 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
     return (
       <div
         className={cn(
-          'space-y-2 rounded-lg border bg-card p-3',
-          hasNested && 'col-span-full',
+          'space-y-2',
+          hasNested && 'col-span-full rounded-lg border bg-card p-3',
         )}
       >
-        <label className="flex items-center gap-2 text-sm font-medium">
+        <label className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
           <input
             type="checkbox"
             className="h-4 w-4 accent-primary"
@@ -280,7 +277,12 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
             onChange={(e) => setValue(field.key, field.unit ? { value: e.target.checked, unit: field.unit } : e.target.checked)} />
           {field.label}
         </label>
-        {field.fields && field.fields.length > 0 && (
+        {field.description && (
+          <p className="ml-6 text-[11px] leading-snug text-muted-foreground/80">
+            {field.description}
+          </p>
+        )}
+        {field.fields && field.fields.length > 0 && Boolean(value) && (
           <div className="ml-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {field.fields.map((sub) => (
               <SpecialtyFieldInput key={sub.key} field={sub} values={values} setValue={setValue} />
@@ -296,11 +298,11 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
     const cols = field.columns ?? [];
     const fixedRows = field.rows ?? [];
     const isFixedRows = fixedRows.length > 0;
-    const values = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+    const rowList = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
     const rows = isFixedRows
-      ? fixedRows.map((_, index) => values[index] ?? {})
-      : values.length > 0
-        ? values
+      ? fixedRows.map((_, index) => rowList[index] ?? {})
+      : rowList.length > 0
+        ? rowList
         : [{}];
 
     const updateCell = (ri: number, colKey: string, v: unknown) => {
@@ -324,52 +326,83 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                 </div>
               </div>
             )}
-            {cols.map((c) => (
-              <div key={c.key} className="grid min-w-40 flex-1 gap-1">
-                <Label className="text-[11px] text-muted-foreground">{c.label}</Label>
-                {c.auto && TABLE_CELL_COMPUTE[c.key] ? (
-                  (() => {
-                    const { text, tone } = TABLE_CELL_COMPUTE[c.key](row);
-                    return (
-                      <div
-                        className={cn(
-                          'flex h-8 items-center rounded-md border px-2 text-xs font-medium',
-                          tone === 'green' && 'border-emerald-300 bg-emerald-50 text-emerald-700',
-                          tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
-                          tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
-                          tone === 'muted' && 'border-border bg-muted text-muted-foreground',
-                        )}
-                      >
-                        {text}
-                      </div>
-                    );
-                  })()
-                ) : c.type === 'select' ? (
-                  <Select
-                    value={(row[c.key] as string) || undefined}
-                    onValueChange={(v) => updateCell(ri, c.key, v)}
-                  >
-                    <SelectTrigger className="h-8 w-full">
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(c.options ?? []).map((o) => (
-                        <SelectItem key={o} value={o}>
-                          {o}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Input
-                    type={c.type === 'number' ? 'number' : c.type === 'datetime' ? 'datetime-local' : 'text'}
-                    className="h-8"
-                    value={(row[c.key] as string | number) ?? ''}
-                    onChange={(e) => updateCell(ri, c.key, e.target.value)}
-                  />
-                )}
-              </div>
-            ))}
+            {cols.map((c) => {
+              // Per-column conditional visibility, evaluated against THIS row's cells.
+              if (c.visibleWhen) {
+                const src = row[c.visibleWhen.field];
+                const wanted = Array.isArray(c.visibleWhen.equals)
+                  ? c.visibleWhen.equals
+                  : [c.visibleWhen.equals];
+                if (!wanted.includes(src as string)) return null;
+              }
+              return (
+                <div key={c.key} className="grid min-w-40 flex-1 gap-1">
+                  <Label className="text-[11px] text-muted-foreground">{c.label}</Label>
+                  {c.auto && TABLE_CELL_COMPUTE[c.key] ? (
+                    (() => {
+                      const { text, tone } = TABLE_CELL_COMPUTE[c.key](row, values);
+                      return (
+                        <div
+                          className={cn(
+                            'flex h-8 items-center rounded-md border px-2 text-xs font-medium',
+                            tone === 'green' && 'border-emerald-300 bg-emerald-50 text-emerald-700',
+                            tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
+                            tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
+                            tone === 'muted' && 'border-border bg-muted text-muted-foreground',
+                          )}
+                        >
+                          {text}
+                        </div>
+                      );
+                    })()
+                  ) : c.type === 'select' ? (
+                    <Select
+                      value={(row[c.key] as string) || undefined}
+                      onValueChange={(v) => updateCell(ri, c.key, v)}
+                    >
+                      <SelectTrigger className="h-8 w-full">
+                        <SelectValue placeholder="Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(c.options ?? []).map((o) => (
+                          <SelectItem key={o} value={o}>
+                            {o}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : c.type === 'checkbox' ? (
+                    <label className="flex items-center h-8 ">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={Boolean(row[c.key])}
+                        onChange={(e) => updateCell(ri, c.key, e.target.checked)}
+                      />
+                    </label>
+                  ) : c.type === 'textarea' ? (
+                    <Textarea
+                      rows={3}
+                      value={(row[c.key] as string) ?? ''}
+                      onChange={(e) => updateCell(ri, c.key, e.target.value)}
+                    />
+                  ) : (
+                    <Input
+                      type={c.type === 'number' ? 'number' : c.type === 'datetime' ? 'datetime-local' : 'text'}
+                      className="h-8"
+                      value={
+                        ((c.unit && row[c.key] && typeof row[c.key] === 'object'
+                          ? (row[c.key] as { value?: string | number }).value
+                          : (row[c.key] as string | number)) ?? '')
+                      }
+                      onChange={(e) =>
+                        updateCell(ri, c.key, c.unit ? { value: e.target.value, unit: c.unit } : e.target.value)
+                      }
+                    />
+                  )}
+                </div>
+              );
+            })}
             {!isFixedRows && rows.length > 1 && (
               <button
                 type="button"
@@ -380,13 +413,13 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                 <Trash className="h-4 w-4" />
               </button>
             )}
-            {!isFixedRows && (
-              <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1">
-                <Plus className="h-3.5 w-3.5" /> Add
-              </Button>
-            )}
           </div>
         ))}
+        {!isFixedRows && (
+          <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1">
+            <Plus className="h-3.5 w-3.5" /> Add
+          </Button>
+        )}
       </div>
     );
   }
@@ -396,13 +429,13 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
       <Textarea
         rows={3}
         readOnly={field.auto}
-        className={cn('bg-white', field.auto && 'bg-muted cursor-not-allowed')}
+        className={cn('bg-background', field.auto && 'bg-muted cursor-not-allowed')}
         value={(value as string) ?? ''}
         onChange={(e) => setValue(field.key, e.target.value)}
       />
     ) : field.type === 'select' ? (
       <Select value={(value as string) || undefined} onValueChange={(v) => setValue(field.key, v)}>
-        <SelectTrigger className="h-8 w-full bg-white">
+        <SelectTrigger className="h-8 w-full bg-background">
           <SelectValue placeholder="Select" />
         </SelectTrigger>
         <SelectContent className="w-auto min-w-[var(--anchor-width)] max-w-[480px]">
@@ -445,7 +478,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         readOnly={field.auto}
         min={field.type === 'number' ? field.min : undefined}
         max={field.type === 'number' ? field.max : undefined}
-        className={cn('h-8 bg-white', field.auto && 'bg-muted cursor-not-allowed')}
+        className={cn('h-8 bg-background', field.auto && 'bg-muted cursor-not-allowed')}
         value={
           (field.unit
             ? (value as { value?: string | number } | undefined)?.value
@@ -485,6 +518,9 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
         {field.label}
         {field.unit ? ` (${field.unit})` : ''}
       </Label>
+      {field.description && (
+        <p className="text-[11px] leading-snug text-muted-foreground/80">{field.description}</p>
+      )}
       {control}
       {alert && (
         <p
