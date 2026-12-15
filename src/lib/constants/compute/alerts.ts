@@ -3,6 +3,49 @@ import { unwrap } from './shared';
 import { pulmonologyCompute } from './pulmonology';
 
 export const FIELD_ALERT: Record<string, FieldAlertFn> = {
+  // HOMA-IR: >2.5 insulin resistant, 2.0–2.5 borderline, <2.0 sensitive.
+  homaIr: (value) => {
+    if (value === '' || value == null) return null;
+    const n = Number(value);
+    if (Number.isNaN(n)) return null;
+    if (n > 2.5) return { text: 'Insulin Resistant', tone: 'red' };
+    if (n >= 2.0) return { text: 'Borderline insulin resistance', tone: 'amber' };
+    return { text: 'Sensitive', tone: 'green' };
+  },
+  // HOMA-β: <60% suggests low β-cell reserve.
+  homaBeta: (value) => {
+    if (value === '' || value == null) return null;
+    const n = Number(value);
+    if (Number.isNaN(n)) return null;
+    if (n < 60) return { text: 'Low β-Cell Reserve', tone: 'amber' };
+    return null;
+  },
+  // Primary hyperparathyroidism: iPTH >65 with corrected Ca >10.2.
+  intactPth: (value, values) => {
+    const pth = Number(value);
+    const ca = Number(unwrap(values.correctedCa));
+    if (Number.isNaN(pth) || Number.isNaN(ca)) return null;
+    if (pth > 65 && ca > 10.2)
+      return { text: 'Primary Hyperparathyroidism → urine Ca, DEXA, Sestamibi', tone: 'red' };
+    return null;
+  },
+  // 25-OH Vitamin D status bands (ng/mL).
+  vitaminD25: (value, values) => {
+    if (value === '' || value == null) return null;
+    const d = Number(value);
+    if (Number.isNaN(d)) return null;
+    const pth = Number(unwrap(values.intactPth));
+    if (d < 20) {
+      const secondary =
+        !Number.isNaN(pth) && pth > 65 ? ' (secondary hyperPTH — iPTH >65)' : '';
+      return {
+        text: `Deficiency → Cholecalciferol 60,000 IU weekly × 8 wk${secondary}`,
+        tone: 'red',
+      };
+    }
+    if (d < 30) return { text: 'Insufficiency → 1000–2000 IU/day', tone: 'amber' };
+    return { text: 'Replete / normal profile', tone: 'green' };
+  },
   // Reperfusion eligibility band: amber = outside IVT (assess EVT),
   // blue = extended EVT window candidate, green = IV thrombolysis eligible.
   thrombolysisEligibility: (value) => {
