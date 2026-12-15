@@ -1,5 +1,16 @@
 import type { SpecialtyCategories, SpecialtyCategoryLabels } from './types';
 
+const IapMilestones = [
+  { key: "grossMotor", label: "Gross Motor", type: "textarea" },
+  { key: "fineMotor", label: "Fine Motor", type: "textarea" },
+  { key: "language", label: "Language", type: "textarea" },
+  { key: "social", label: "Social/Adaptive", type: "textarea" },
+  { key: "clinicalNotes", label: "Clinical Notes", type: "textarea" },
+] as const;
+
+const ages=["2","4","6","9","12","18","24","36 (3 years)","5 years"]
+
+
 export const pediatricsNeonatology: SpecialtyCategories = {
   dosing_fluids: [
     {
@@ -43,8 +54,6 @@ export const pediatricsNeonatology: SpecialtyCategories = {
             { key: 'totalDailyMl', label: 'Total Daily ml', type: 'text', unit: "mL", auto: true },
           ],
         },
-        { key: 'toRx', label: 'To Rx', type: 'skeleton' },
-        { key: 'pushAll', label: 'Push All', type: 'skeleton' },
       ],
     },
     {
@@ -61,7 +70,42 @@ export const pediatricsNeonatology: SpecialtyCategories = {
       ],
     },
   ],
-  growth_charts: [],
+  growth_charts: [{
+    heading:"IAP/WHO Growth Charts (0-18y)",
+    inputs:[
+      {key:"chartCategory",label:"Chart",type:"select",options:["Interactive Curves", "IAP Milestones","Visits Log"]},
+      {key:"gender",label:"Gender",type:"select",options:["Boy","Girl"],visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"age",label:"Age",type:"number",unit:"months",visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"dosingWeight",label:"Weight",type:"number",unit:"kg",visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"height",label:"Height/Length",type:"number",unit:"cm",visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"headCirc",label:"Head Circ/OFC",type:"number",unit:"cm",visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"bmi",label:"BMI",type:"number",unit:'kg/m2',auto:true,visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"percentileBand",label:"BMI-for-Age Classification",type:"text",auto:true,visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+      {key:"zscore",label:"Z Score ",type:"text",auto:true,visibleWhen:{field:"chartCategory",equals:["Interactive Curves"]}},
+
+      {
+      key: "iapMilestones",
+      label: "IAP Developmental Milestones",
+      type: "table",
+      rows: ["2 months ","4 months ","6 months ","9 months ","12 months","18 months","24 months ","36 months (3 years)","5 years"],
+      columns: [ ...IapMilestones, { key:"achieved", label:"Achieved", type:"checkbox" } ],
+      visibleWhen:{field:"chartCategory",equals:["IAP Milestones"]}
+    },
+      {
+        key: "visitNotes",
+        label: "Visit Notes",
+        type: "table",
+        columns: [
+          { key: "visitDate", label: "Visit Date", type: "datetime" },
+          { key: "age", label: "Age", type: "number", unit: "months" },
+          { key: "height", label: "Height/Length", type: "number", unit: "cm" },
+          { key: "headCirc", label: "Head Circ/OFC", type: "number", unit: "cm" },
+          { key: "clinicalNotes", label: "Clinical Notes", type: "textarea" },
+        ],
+        visibleWhen: { field: "chartCategory", equals: ["Visits Log"] },
+      }
+    ]
+  }],
   nicu_apgar_bilirubin_gir: [
     {
       heading: 'NNF Delivery Room APGAR',

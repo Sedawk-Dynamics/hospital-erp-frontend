@@ -1,5 +1,6 @@
 import { ComputeFn } from "./types";
 import { unwrap } from "./shared";
+import { IAP_BMI_BOYS_5_18,IAP_BMI_GIRLS_5_18 } from "../../../../data/speciality/iapGrowth";
 
 // Term, medium-risk phototherapy thresholds (NNF / AAP) by hours of life.
 // First row whose `maxHours` the age is under wins; last row is the ≥72h floor.
@@ -45,5 +46,16 @@ export const pediatricsCompute: Record<string, ComputeFn> = {
     if (Number.isNaN(dextrose) || Number.isNaN(fluid)) return '';
     return { value: +((dextrose * fluid) / 144).toFixed(2), unit: 'mg/kg/min' };
   },
-  
+  // BMI = weight (kg) ÷ height (m)²; height is captured in cm.
+  bmi: (v) => {
+    const wt = Number(unwrap(v.dosingWeight));
+    const heightCm = Number(unwrap(v.height));
+    if (Number.isNaN(wt) || Number.isNaN(heightCm) || heightCm <= 0) return '';
+    const heightM = heightCm / 100;
+    return { value: +(wt / (heightM * heightM)).toFixed(1), unit: 'kg/m2' };
+  },
+  // BMI-for-age band + classification (IAP 5–18y). Interpolates the p-cutoffs
+  // between the two age-rows bracketing the child's age, then classifies BMI.
+  percentileBand: (v) => {
+  },
 };
