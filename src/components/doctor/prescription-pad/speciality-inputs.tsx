@@ -262,6 +262,10 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
   // Only checkboxes WITH nested fields span the full row; plain ones sit in the grid.
   if (field.type === 'checkbox') {
     const hasNested = Boolean(field.fields && field.fields.length > 0);
+    const cbAlert = FIELD_ALERT[field.key]?.(
+      field.unit ? (value as { value?: unknown } | undefined)?.value : value,
+      values,
+    );
     return (
       <div
         className={cn(
@@ -288,6 +292,20 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
               <SpecialtyFieldInput key={sub.key} field={sub} values={values} setValue={setValue} />
             ))}
           </div>
+        )}
+        {cbAlert && (
+          <p
+            className={cn(
+              'mt-0.5 rounded-md border px-2 py-1 text-[11px] font-medium leading-snug',
+              cbAlert.tone === 'green' && 'border-emerald-300 bg-emerald-50 text-emerald-700',
+              cbAlert.tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
+              cbAlert.tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
+              cbAlert.tone === 'muted' && 'border-border bg-muted text-muted-foreground',
+              cbAlert.tone === 'blue' && 'border-blue-300 bg-blue-50 text-blue-700',
+            )}
+          >
+            {cbAlert.text}
+          </p>
         )}
       </div>
     );
@@ -349,6 +367,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                             tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
                             tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
                             tone === 'muted' && 'border-border bg-muted text-muted-foreground',
+                            tone === 'blue' && 'border-blue-300 bg-blue-50 text-blue-700',
                           )}
                         >
                           {text}
@@ -530,6 +549,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
             alert.tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
             alert.tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
             alert.tone === 'muted' && 'border-border bg-muted text-muted-foreground',
+            alert.tone === 'blue' && 'border-blue-300 bg-blue-50 text-blue-700',
           )}
         >
           {alert.text}

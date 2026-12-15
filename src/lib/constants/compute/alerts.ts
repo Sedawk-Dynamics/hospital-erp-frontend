@@ -3,6 +3,22 @@ import { unwrap } from './shared';
 import { pulmonologyCompute } from './pulmonology';
 
 export const FIELD_ALERT: Record<string, FieldAlertFn> = {
+  // Reperfusion eligibility band: amber = outside IVT (assess EVT),
+  // blue = extended EVT window candidate, green = IV thrombolysis eligible.
+  thrombolysisEligibility: (value) => {
+    if (!value) return null;
+    const text = String(value);
+    const tone = text.includes('OUTSIDE') ? 'amber' : text.includes('CANDIDATE') ? 'blue' : 'green';
+    return { text, tone };
+  },
+  // ABCD² TIA stroke-risk score: 0–3 low, 4–5 moderate, 6–7 high (~8.1%).
+  abcdTotal: (value) => {
+    const n = Number(value);
+    if (value === '' || value == null || Number.isNaN(n)) return null;
+    if (n <= 3) return { text: 'Low risk', tone: 'green' };
+    if (n <= 5) return { text: 'Moderate risk', tone: 'amber' };
+    return { text: 'High risk (~8.1% at 2 days)', tone: 'red' };
+  },
   // DLCO (% predicted): grade diffusion capacity.
   dlcoPercent: (value) => {
     const n = Number(value);
@@ -198,7 +214,7 @@ export const TABLE_CELL_COMPUTE: Record<string, TableCellComputeFn> = {
     const r = String(row.rightLimb ?? '').trim();
     const l = String(row.leftLimb ?? '').trim();
     if (!r || !l) return { text: '—', tone: 'muted' };
-    if (r === l) return { text: 'Symmetric', tone: 'green' };
+    if (r === l) return { text: `Symmetric ${r}`, tone: 'green' };
     return { text: `Asymmetric (R ${r} vs L ${l})`, tone: 'amber' };
   },
   // Single dose (mg) = dosing weight (kg, a top-level field) × target mg/kg/dose (this row).

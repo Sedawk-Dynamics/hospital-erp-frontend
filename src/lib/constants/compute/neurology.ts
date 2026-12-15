@@ -17,6 +17,33 @@ export const neurologyCompute: Record<string, ComputeFn> = {
     const infusion = +(total - bolus).toFixed(1);
     return `${total} mg (${bolus} mg bolus + ${infusion} mg infusion)`;
   },
+  thrombolysisEligibility: (v) => {
+    const hours = Number(unwrap(v.lastKnownWell));
+    const aspects = Number(unwrap(v.ncctAspects));
+    const core = Number(unwrap(v.coreInfarct));
+    const ratio = Number(unwrap(v.rapidMismatchRatio));
+    const lvoSite = String(unwrap(v.lvoSite) ?? '');
+    const hasConfirmedLvo = lvoSite !== '' && lvoSite !== 'No LVO';
+    const ichExcluded = Boolean(unwrap(v.ichExcluded));
+
+    const thrombolysisOk =
+      !Number.isNaN(hours) && hours > 0 && hours <= 4.5 &&
+      ichExcluded && !Number.isNaN(aspects) && aspects >= 6;
+    if (thrombolysisOk) return 'ELIGIBLE FOR IV THROMBOLYSIS (≤4.5h)';
+
+    const perfusionOk =
+      hours <= 6 ||
+      (!Number.isNaN(core) && core < 70 && ((!Number.isNaN(ratio) && ratio >= 1.8) || core === 0));
+    const evtOk =
+      hasConfirmedLvo && ichExcluded &&
+      !Number.isNaN(hours) && hours > 0 && hours <= 24 && perfusionOk;
+    if (evtOk) return 'EXTENDED EVT WINDOW CANDIDATE (4.5–24h)';
+
+    // LKW entered but neither IVT nor late-window EVT qualifies.
+    if (!Number.isNaN(hours) && hours > 0) return 'OUTSIDE IVT WINDOW — ASSESS LVO / EVT (≤24h)';
+
+    return '';
+  },
   // Mismatch Ratio = Penumbra (Tmax >6s) ÷ Core (CBF <30%)
   rapidMismatchRatio: (v) => {
     const penumbra = Number(unwrap(v.penumbraTmax));
@@ -25,22 +52,22 @@ export const neurologyCompute: Record<string, ComputeFn> = {
     return +(penumbra / core).toFixed(1);
   },
   // Status epilepticus ASM loading doses (capped) — driven by seWeight
-  doseLorazepam: (v) => {
+  lorazepamIV: (v) => {
     const wt = Number(unwrap(v.seWeight));
     if (!wt || Number.isNaN(wt)) return '';
     return +Math.min(4, wt * 0.1).toFixed(1);
   },
-  doseLevetiracetam: (v) => {
+  levetiracetamLoad: (v) => {
     const wt = Number(unwrap(v.seWeight));
     if (!wt || Number.isNaN(wt)) return '';
     return +Math.min(4500, wt * 60).toFixed(0);
   },
-  dosePhenytoin: (v) => {
+  phenytoin: (v) => {
     const wt = Number(unwrap(v.seWeight));
     if (!wt || Number.isNaN(wt)) return '';
     return +Math.min(1500, wt * 20).toFixed(0);
   },
-  doseValproate: (v) => {
+  sodiumValproateLoad: (v) => {
     const wt = Number(unwrap(v.seWeight));
     if (!wt || Number.isNaN(wt)) return '';
     return +Math.min(3000, wt * 40).toFixed(0);
@@ -83,7 +110,7 @@ export const neurologyCompute: Record<string, ComputeFn> = {
       map = (sbp + 2 * dbp) / 3;
     }
     if (Number.isNaN(icp)) return '';
-    return Math.round(map - icp);
+    return {value:Math.round(map - icp),unit:"mmHg"};
   },
   // ABCD² = Σ (Age + BP + Diabetes + Clinical + Duration), max 7
   abcdTotal: (v) => {
