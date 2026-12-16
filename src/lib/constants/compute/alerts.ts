@@ -3,6 +3,29 @@ import { unwrap } from './shared';
 import { pulmonologyCompute } from './pulmonology';
 
 export const FIELD_ALERT: Record<string, FieldAlertFn> = {
+  // Retinal screening overdue when last dilated exam was >365 days ago.
+  daysSinceExam: (value) => {
+    if (value === '' || value == null) return null;
+    const days = Number(value);
+    if (Number.isNaN(days)) return null;
+    if (days > 365) return { text: 'Overdue', tone: 'red' };
+    return null;
+  },
+  // Postural (orthostatic) hypotension: SBP drop >20 OR DBP drop >10 mmHg.
+  deltaSBP: (value, values) => {
+    const dSbp = Number(value);
+    const dDbp = Number(unwrap(values.deltaDBP));
+    if (dSbp > 20 || dDbp > 10)
+      return { text: 'Postural (Orthostatic) Hypotension', tone: 'red' };
+    return null;
+  },
+  deltaDBP: (value, values) => {
+    const dDbp = Number(value);
+    const dSbp = Number(unwrap(values.deltaSBP));
+    if (dSbp > 20 || dDbp > 10)
+      return { text: 'Postural Hypotension Positive', tone: 'red' };
+    return null;
+  },
   // HOMA-IR: >2.5 insulin resistant, 2.0–2.5 borderline, <2.0 sensitive.
   homaIr: (value) => {
     if (value === '' || value == null) return null;

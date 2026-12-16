@@ -127,4 +127,92 @@ export const diabetology: Record<string, ComputeFn> = {
     if (Number.isNaN(ca) || Number.isNaN(albumin)) return '';
     return { value: Number((ca + 0.8 * (4.0 - albumin)).toFixed(1)), unit: 'mg/dL' };
   },
+  // Orthostatic drop in SBP = supine SBP − standing (3m) SBP.
+  deltaSBP: (v) => {
+    const supine = Number(unwrap(v.supineSBP));
+    const standing = Number(unwrap(v.standingSBP));
+    if (Number.isNaN(supine) || Number.isNaN(standing)) return '';
+    return { value: supine - standing, unit: 'mmHg' };
+  },
+  // Orthostatic drop in DBP = supine DBP − standing (3m) DBP.
+  deltaDBP: (v) => {
+    const supine = Number(unwrap(v.supineDBP));
+    const standing = Number(unwrap(v.standingDBP));
+    if (Number.isNaN(supine) || Number.isNaN(standing)) return '';
+    return { value: supine - standing, unit: 'mmHg' };
+  },
+  // Insensate score = 10 − monofilament score (sites that failed to sense).
+  rightInsensate: (v) => {
+    const raw = unwrap(v.footMonofilamentRight);
+    if (String(raw ?? '').trim() === '') return '';
+    const score = Number(raw);
+    if (Number.isNaN(score)) return '';
+    return 10 - score;
+  },
+  leftInsensate: (v) => {
+    const raw = unwrap(v.footMonofilamentLeft);
+    if (String(raw ?? '').trim() === '') return '';
+    const score = Number(raw);
+    if (Number.isNaN(score)) return '';
+    return 10 - score;
+  },
+  // Days since the last dilated fundus exam = today − lastDilatedExam date.
+  daysSinceExam: (v) => {
+    const raw = unwrap(v.lastDilatedExam);
+    if (String(raw ?? '').trim() === '') return '';
+    const exam = new Date(String(raw));
+    if (Number.isNaN(exam.getTime())) return '';
+    const MS_PER_DAY = 1000 * 60 * 60 * 24;
+    // Signed day difference; negative means the chosen date is in the future.
+    return Math.round((Date.now() - exam.getTime()) / MS_PER_DAY);
+  },
+  // Orthostatic drop = supine systolic BP − standing (3m) systolic BP.
+  orthostaticDrop: (v) => {
+    const supine = Number(unwrap(v.supineSystolicBp));
+    const standing = Number(unwrap(v.standingSystolicBp));
+    if (Number.isNaN(supine) || Number.isNaN(standing)) return '';
+    return { value: supine - standing, unit: 'mmHg' };
+  },
+  // Narrative interpretation of the orthostatic systolic drop.
+  orthostaticInterpretation: (v) => {
+    const supineRaw = unwrap(v.supineSystolicBp);
+    const standingRaw = unwrap(v.standingSystolicBp);
+    const supine = Number(supineRaw);
+    const standing = Number(standingRaw);
+    if (
+      String(supineRaw ?? '').trim() === '' ||
+      String(standingRaw ?? '').trim() === '' ||
+      Number.isNaN(supine) ||
+      Number.isNaN(standing)
+    ) {
+      return 'Enter Supine & Standing SBP to evaluate orthostatic hypotension.';
+    }
+    const drop = supine - standing;
+    if (drop > 20) {
+      return `Orthostatic Drop ${drop} mmHg (>20) — Autonomic neuropathy present; review alpha-blockers, diuretics & hydration status.`;
+    }
+    return `Orthostatic Systolic Change: ${drop} mmHg (Within ≤20 normal threshold).`;
+  },
+  // Narrative interpretation of the bilateral ETDRS fundus grades + DME status.
+  drInterpretation: (v) => {
+    const od = String(unwrap(v.odFundus) ?? '');
+    const os = String(unwrap(v.osFundus) ?? '');
+    const dme = String(unwrap(v.dme) ?? '');
+    const eyes = [od, os];
+    const isSightThreatening = (g: string) =>
+      g.startsWith('Severe NPDR') || g.startsWith('Proliferative DR');
+    const ciDme = dme.startsWith('Center-Involving DME');
+    const noDr = (g: string) => g === 'No Apparent Diabetic Retinopathy';
+
+    if (eyes.some(isSightThreatening) || ciDme) {
+      return 'Sight-Threatening DR / DME Detected: Expedite Vitreoretinal referral for PRP laser / intravitreal anti-VEGF.';
+    }
+    if (eyes.some((g) => g === 'Moderate NPDR')) {
+      return 'Moderate NPDR: Repeat exam 3–6 months; optimise glycaemic & BP control.';
+    }
+    if (od !== '' && os !== '' && eyes.every(noDr)) {
+      return 'No Diabetic Retinopathy: annual exam; continue metabolic optimisation.';
+    }
+    return 'Document bilateral ETDRS fundus grades and last dilated exam date for annual microvascular tracking.';
+  },
 };
