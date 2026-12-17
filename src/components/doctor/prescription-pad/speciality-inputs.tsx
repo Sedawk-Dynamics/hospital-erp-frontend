@@ -362,7 +362,7 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                       return (
                         <div
                           className={cn(
-                            'flex h-8 items-center rounded-md border px-2 text-xs font-medium',
+                            'flex min-h-8 items-center rounded-md border px-2 py-1 text-xs font-medium leading-snug',
                             tone === 'green' && 'border-emerald-300 bg-emerald-50 text-emerald-700',
                             tone === 'amber' && 'border-amber-300 bg-amber-50 text-amber-700',
                             tone === 'red' && 'border-destructive bg-destructive/10 text-destructive',
@@ -399,6 +399,33 @@ function SpecialtyFieldInput({ field, values, setValue }: FieldProps) {
                         onChange={(e) => updateCell(ri, c.key, e.target.checked)}
                       />
                     </label>
+                  ) : c.type === 'multiselect' ? (
+                    <div className="flex flex-wrap gap-2 py-1">
+                      {(c.options ?? []).map((o) => {
+                        const selected = Array.isArray(row[c.key]) ? (row[c.key] as string[]) : [];
+                        return (
+                          <label key={o} className="cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="peer sr-only"
+                              checked={selected.includes(o)}
+                              onChange={(e) =>
+                                updateCell(
+                                  ri,
+                                  c.key,
+                                  e.target.checked
+                                    ? [...selected, o]
+                                    : selected.filter((x) => x !== o),
+                                )
+                              }
+                            />
+                            <span className="inline-flex items-center rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-primary/10 peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground">
+                              {o}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   ) : c.type === 'textarea' ? (
                     <Textarea
                       rows={3}

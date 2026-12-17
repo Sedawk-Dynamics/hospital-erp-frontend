@@ -3,6 +3,35 @@ import { unwrap } from './shared';
 import { pulmonologyCompute } from './pulmonology';
 
 export const FIELD_ALERT: Record<string, FieldAlertFn> = {
+  // Golden hour (hours elapsed injury → ED): ≤1 green, ≤6 amber, >6 red.
+  goldenHourElapsed: (value) => {
+    const hours = Number(unwrap(value));
+    if (Number.isNaN(hours)) return null;
+    if (hours <= 1) return { text: 'Within Golden Hour', tone: 'green' };
+    if (hours <= 6) return { text: 'Urgent Debridement / Reduction Window', tone: 'amber' };
+    return { text: 'Delayed Presentation', tone: 'red' };
+  },
+  // Both reuse safety checks must be ticked together: flag the one left unticked.
+  tcvVerified: (value, values) => {
+    const tcv = value === true;
+    const residue = unwrap(values.residueStripNegative) === true;
+    if (!tcv && residue)
+      return { text: 'Verify Sterilant & Residue Test Before Priming Reuse', tone: 'red' };
+    return null;
+  },
+  residueStripNegative: (value, values) => {
+    const residue = value === true;
+    const tcv = unwrap(values.tcvVerified) === true;
+    if (!residue && tcv)
+      return { text: 'Verify Sterilant & Residue Test Before Priming Reuse', tone: 'red' };
+    return null;
+  },
+  // HD adequacy: green when spKt/V ≥ 1.2 AND URR ≥ 65%, else red.
+  hdAdequacy: (value) => {
+    if (value === '' || value == null) return null;
+    const text = String(value);
+    return { text, tone: text === 'Adequate' ? 'green' : 'red' };
+  },
   // Retinal screening overdue when last dilated exam was >365 days ago.
   daysSinceExam: (value) => {
     if (value === '' || value == null) return null;
@@ -269,6 +298,17 @@ export const FIELD_ALERT: Record<string, FieldAlertFn> = {
 };
 
 export const TABLE_CELL_COMPUTE: Record<string, TableCellComputeFn> = {
+  // Anaphylaxis / dialyzer reaction → immediate circuit-stop protocol.
+  circuitStopProtocol: (row) => {
+    if (row.adverseEvent === 'Anaphylaxis /Dialyzer Reaction (STOP CIRCUIT)') {
+      return {
+        text:
+          'IMMEDIATE CIRCUIT STOP PROTOCOL — DO NOT RETURN EXTRACORPOREAL BLOOD. Stop blood pump immediately, clamp arterial and venous lines, do NOT reinfuse dialyzer blood containing anaphylatoxins/ethylene oxide/sterilant, maintain IV access for resuscitation, and alert Nephrologist & Code Blue team.',
+        tone: 'red',
+      };
+    }
+    return { text: '—', tone: 'muted' };
+  },
   // Liquid formulary strength = concentration (mg) ÷ vehicle (mL).
   strengthMgMl: (row) => {
     const mg = Number(unwrap(row.concentrationMg));

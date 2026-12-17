@@ -13,25 +13,25 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
   // 1. Pre-Hospital, Golden Hour & ATLS
   pre_hospital: [
     {
-      heading: 'Mechanism & Golden Hour',
+      heading: 'Mechanism of Injury & Golden Hour Tracker',
       inputs: [
         { key: 'timeOfInjury', label: 'Time of Injury', type: 'datetime' },
         { key: 'edPresentationTime', label: 'ED Presentation Time', type: 'datetime', nowButton: true },
-        { key: 'goldenHourElapsed', label: 'Golden Hour Elapsed', type: 'text', auto: true },
-        { key: 'primaryMechanism', label: 'Primary Mechanism', type: 'multiselect', options: MECHANISM_OPTIONS },
+        { key: 'goldenHourElapsed', label: 'Golden Hour Elapsed', type: 'text', auto: true,unit:"hours" },
+        { key: 'primaryMechanism', label: 'Primary Mechanism', type: 'select', options: MECHANISM_OPTIONS },
         {
           key: 'preHospitalContext',
           label: 'Pre-hospital context (helmet, ambulance, MLC)',
-          type: 'text',
+          type: 'textarea',
         },
       ],
     },
     {
-      heading: 'ATLS Primary Survey',
+      heading: 'ATLS Primary Survey Snapshot (ABC & Cervical Spine)',
       inputs: [
         {
           key: 'airway',
-          label: 'A – Airway',
+          label: 'A – Airway Patency',
           type: 'select',
           options: [
             'Patent & Vocalizing',
@@ -40,50 +40,50 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
           ],
         },
         {
-          key: 'cSpine',
-          label: 'C-Spine',
-          type: 'select',
-          options: [
-            'Hard Collar + Blocks',
-            'Clinically Cleared',
-            'Radiologically Cleared',
-            'Unstable – Log-Roll',
-          ],
-        },
-        {
           key: 'breathing',
-          label: 'B – Breathing',
+          label: 'B – Breathing & Ventilation',
           type: 'select',
           options: [
-            'Bilateral equal air entry SpO2 ≥ 95%',
-            'Supplemental O2',
-            'ICD in-situ',
+            'Bilateral Equal Air Entry, SpO2 ≥ 95% RA',
+            'Supplemental O2 via NRBM / Nasal Prongs',
+            'ICD / Chest Tube In-Situ (Hemopneumothorax)',
             'Mechanical Ventilation',
           ],
         },
         {
-          key: 'circulation',
-          label: 'C – Circulation',
+          key: 'spine',
+          label: 'Cervical Spine Immobilization',
           type: 'select',
           options: [
-            'Stable (Class I)',
-            'Tachycardic (Class II)',
-            'Hypotensive Shock (Class III–IV)',
+            'Hard Cervical Collar + Head Blocks In-Situ',
+            'Clinically Cleared (NEXUS / Canadian C-Spine)',
+            'Radiologically Cleared (NCCT C-Spine Normal)',
+            'Unstable C-Spine Injury — Strict Log-Roll Precautions',
           ],
         },
-        { key: 'gcsFastTxaNotes', label: 'GCS / FAST / TXA notes', type: 'text' },
+        {
+          key: 'circulation',
+          label: 'C – Circulation & Shock Class',
+          type: 'select',
+          options: [
+            'Hemodynamically Stable (ATLS Class I)',
+            'Tachycardic / Compensated (ATLS Class II — Crystalloid Resuscitation)',
+            'Hypotensive Hemorrhagic Shock (ATLS Class III–IV — Blood / TXA 1g IV)',
+          ],
+        },
+        { key: 'gcsFastTxaNotes', label: 'GCS / FAST / TXA notes', type: 'textarea' },
       ],
     },
     {
-      heading: 'ER Stabilization Checklist',
+      heading: 'Immediate ER Trauma Stabilization Checklist',
       inputs: [
         {
           key: 'pelvicBinder',
           label: 'Pelvic Binder',
           type: 'checkbox',
           fields: [
-            { key: 'pelvicBinderTime', label: 'Time', type: 'datetime', nowButton: true },
             { key: 'pelvicBinderNotes', label: 'Notes', type: 'text' },
+            { key: 'pelvicBinderTime', label: 'Time', type: 'datetime', nowButton: true },
           ],
         },
         {
@@ -95,7 +95,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
               key: 'hemorrhageMethod',
               label: 'Method',
               type: 'select',
-              options: ['Direct Pressure', 'CAT-Pneumatic Tourniquet'],
+              options: ['Direct Pressure / Compressive Dressing', 'Arterial CAT/Pneumatic Tourniquet (Track Ischemia Time)'],
             },
             { key: 'hemorrhageTime', label: 'Time', type: 'datetime', nowButton: true },
           ],
@@ -129,7 +129,8 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
         {
           key: 'specificBone',
           label: 'Specific Bone',
-          type: 'text',
+          type: 'select',
+          options:["Clavicle","Scapula","Humerus","Radius","Ulna","Carpals,Metacarpals & Hand"]
         },
         {
           key: 'segmentZone',
@@ -140,8 +141,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
             'Diaphyseal (Shaft)',
             'Distal',
             'Intra-articular (Epiphyseal)',
-            'Malleolar',
-            'Apophyseal',
+            'Malleolar / Apophyseal',
           ],
         },
         // TODO: fill fracture pattern options
@@ -160,7 +160,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
             'Avulsion',
           ],
         },
-        { key: 'displacement', label: 'Displacement', type: 'select', options: ['Undisplaced', 'Displaced'] },
+        { key: 'displacementStatus', label: 'Displacement Status', type: 'select', options: ['Undisplaced', 'Displaced'] },
         { key: 'angulation', label: 'Angulation', type: 'number', unit: '°' },
         { key: 'shortening', label: 'Shortening', type: 'number', unit: 'cm' },
         {
@@ -180,7 +180,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
         { key: 'edPresentationTime', label: 'Presentation Time (Synced)', type: 'datetime', nowButton: true },
         { key: 'goldenHourElapsed', label: 'Golden Hour Elapsed (Synced)', type: 'text', auto: true },
         {
-          key: 'injuryAcuity',
+          key: 'injuryAgeAcuityClassification',
           label: 'Injury Age / Acuity Classification',
           type: 'buttons',
           options: [
@@ -200,14 +200,14 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
           key: 'tscherneGrade',
           label: 'Tscherne Soft-Tissue Grading',
           type: 'select',
-          options: ['Grade 0', 'Grade 1', 'Grade 2', 'Grade 3'],
+          options: ['Tscherne Grade 0 — Minimal soft-tissue damage, simple fracture', 'Tscherne Grade 1 — Superficial abrasion or contusion from within', 'Tscherne Grade 2 — Deep contaminated abrasion, muscle contusion, impending compartment', 'Tscherne Grade 3 — Extensive crush, degloving, compartment or arterial injury'],
           visibleWhen: { field: 'skinIntegrity', equals: 'Closed Fracture' },
         },
         {
           key: 'gustiloGrade',
           label: 'Gustilo-Anderson Classification',
           type: 'select',
-          options: ['Type I', 'Type II', 'Type IIIA', 'Type IIIB', 'Type IIIC'],
+          options: ['Type I — Clean wound <1 cm, minimal soft-tissue damage', 'Type II — Wound 1–10 cm without extensive flap or avulsion', 'Type IIIA — High-energy / comminuted, adequate soft-tissue bone cover', 'Type IIIB — Extensive soft-tissue loss & bone exposure (Flap needed)', 'Type IIIC — Open fracture with arterial injury requiring repair / shunt'],
           visibleWhen: { field: 'skinIntegrity', equals: 'Open Fracture' },
         },
       ],
@@ -215,11 +215,12 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
     {
       heading: 'Ganga Hospital Open Injury Score (GHOISS)',
       inputs: [
-        { key: 'ghoissCoveringSkin', label: 'Covering Skin (1-5)', type: 'number' ,min:1,max:5},
-        { key: 'ghoissSkeletalStructures', label: 'Skeletal Structures (1-5)', type: 'number' ,min:1,max:5 },
-        { key: 'ghoissMusculotendinous', label: 'Musculotendinous (1-5)', type: 'number' ,min:1,max:5 },
-        { key: 'ghoissComorbidFactors', label: 'Comorbid Factors (0-14)', type: 'number' ,min:0,max:14 },
-        { key: 'ghoissTotal', label: 'Total', type: 'number', auto: true },
+        { key: 'coveringskin', label: 'Covering Skin (1-5)', type: 'number' ,min:1,max:5},
+        { key: 'skeletalBoneLoss', label: 'Skeletal/Bone Loss (1-5)', type: 'number' ,min:1,max:5 },
+        { key: 'musculotendious', label: 'Musculotendinous & Nerve (1-5)', type: 'number' ,min:1,max:5 },
+        { key: 'combinedFactors', label: 'Comorbid Factors (+2 each,0-14)', type: 'number' ,min:0,max:14 },
+        { key: 'total', label: 'Total', type: 'number', auto: true },
+        { key: 'ghoissInterpretation', label: 'Salvage Interpretation', type: 'textarea', auto: true },
       ],
     },
     {
@@ -251,7 +252,7 @@ export const orthopedicsTraumatology: SpecialtyCategories = {
             'Suspected Acute Compartment Syndrome — Emergent Fasciotomy Watch',
           ],
         },
-        { key: 'pathologyNotes', label: 'Additional Soft-Tissue / Osteochondral Notes', type: 'text' },
+        { key: 'pathologyNotes', label: 'Additional Soft-Tissue / Osteochondral Notes', type: 'textarea' },
       ],
     },
   ],
