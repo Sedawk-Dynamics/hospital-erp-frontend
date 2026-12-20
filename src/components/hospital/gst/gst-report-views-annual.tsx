@@ -128,7 +128,8 @@ export function Gstr9View() {
 
   if (isLoading) return <Loading />;
   const fyPeriod = { from: data?.period.from ?? undefined, to: data?.period.to ?? undefined };
-  type MonthlyHeadRow = { h: string; a: number; m: number; f: number | null };
+  type MonthlyHeadRow = { h: string; a: number; m: number; r: number; d: number; f: number | null };
+  const roundingLines = data?.monthlyCheck?.roundingLines ?? [];
 
   const tableCols = (valueKey: 'taxableValue' | 'amount'): Column<Record<string, unknown>>[] => [
     { key: 'ref', label: '#', cell: (r) => String(r.ref), csv: (r) => String(r.ref) },
@@ -217,8 +218,8 @@ export function Gstr9View() {
               data.monthlyCheck.sumOfMonths.taxableValue,
             )} summed over ${data.monthlyCheck.months.length} month(s)${
               data.monthlyCheck.cgstSgstGap !== 0
-                ? ` · CGST and SGST differ by ${money(data.monthlyCheck.cgstSgstGap)} (rounding on lines billed before both heads used one half-rate figure)`
-                : ''
+                ? ` · CGST and SGST differ by ${money(data.monthlyCheck.cgstSgstGap)}. This is not rounding. Check the lines before filing.`
+                : ' · CGST and SGST are equal'
             }`}
           />
           <ExportableTable
@@ -229,7 +230,8 @@ export function Gstr9View() {
               { key: 'h', label: 'Head', cell: (r: MonthlyHeadRow) => r.h },
               { key: 'a', label: 'GSTR-9 Table 4 (net)', align: 'right', cell: (r: MonthlyHeadRow) => plain(r.a), csv: (r: MonthlyHeadRow) => r.a },
               { key: 'm', label: 'Sum of monthly 3.1(a)', align: 'right', cell: (r: MonthlyHeadRow) => plain(r.m), csv: (r: MonthlyHeadRow) => r.m },
-              { key: 'd', label: 'Difference', align: 'right', cell: (r: MonthlyHeadRow) => plain(r.a - r.m), csv: (r: MonthlyHeadRow) => Math.round((r.a - r.m) * 100) / 100 },
+              { key: 'r', label: 'Rounding added', align: 'right', cell: (r: MonthlyHeadRow) => plain(r.r), csv: (r: MonthlyHeadRow) => r.r },
+              { key: 'd', label: 'Difference', align: 'right', cell: (r: MonthlyHeadRow) => plain(r.d), csv: (r: MonthlyHeadRow) => r.d },
               {
                 key: 'f',
                 label: `Filed from this system (${data.monthlyCheck.filed.months} month(s))`,
@@ -242,9 +244,36 @@ export function Gstr9View() {
               h: k === 'taxableValue' ? 'Taxable value' : k.replace('Amount', '').toUpperCase(),
               a: data.monthlyCheck!.annual[k],
               m: data.monthlyCheck!.sumOfMonths[k],
+              r: data.monthlyCheck!.roundingAdded?.[k] ?? 0,
+              d: data.monthlyCheck!.difference[k],
               f: data.monthlyCheck!.filed.months ? Number(data.monthlyCheck!.filed[k] ?? 0) : null,
             }))}
           />
+          {roundingLines.length ? (
+            <>
+              <ExportableTable
+                title={`Old lines where CGST and SGST were 1 paisa apart (${roundingLines.length})`}
+                name={`gstr9-${fy}-rounding`}
+                period={fyPeriod}
+                columns={[
+                  { key: 'ref', label: '#', cell: (r: R.Gstr9RoundingLine) => r.ref },
+                  { key: 'doc', label: 'Document', cell: (r: R.Gstr9RoundingLine) => r.documentNumber ?? '—' },
+                  { key: 'date', label: 'Date', cell: (r: R.Gstr9RoundingLine) => formatDate(r.date), csv: (r: R.Gstr9RoundingLine) => formatDate(r.date) },
+                  { key: 'item', label: 'Item', cell: (r: R.Gstr9RoundingLine) => r.description },
+                  { key: 'c', label: 'CGST on document', align: 'right', cell: (r: R.Gstr9RoundingLine) => plain(r.cgstAmount), csv: (r: R.Gstr9RoundingLine) => r.cgstAmount },
+                  { key: 's', label: 'SGST on document', align: 'right', cell: (r: R.Gstr9RoundingLine) => plain(r.sgstAmount), csv: (r: R.Gstr9RoundingLine) => r.sgstAmount },
+                  { key: 'ca', label: 'Added to CGST', align: 'right', cell: (r: R.Gstr9RoundingLine) => plain(r.cgstAdded), csv: (r: R.Gstr9RoundingLine) => r.cgstAdded },
+                  { key: 'sa', label: 'Added to SGST', align: 'right', cell: (r: R.Gstr9RoundingLine) => plain(r.sgstAdded), csv: (r: R.Gstr9RoundingLine) => r.sgstAdded },
+                ]}
+                rows={roundingLines}
+              />
+              <ReportNotes
+                notes={[
+                  'These documents were issued before CGST and SGST used one half-rate figure. They stay as issued. Only this return adds the paisa, so both heads are equal. The monthly returns keep the amounts on the documents.',
+                ]}
+              />
+            </>
+          ) : null}
         </section>
       ) : null}
 

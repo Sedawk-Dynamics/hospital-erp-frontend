@@ -27,7 +27,8 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@/lib/api';
 import { toast } from 'sonner';
-import { formatDate, formatDateTime, toInputDateStr } from '@/lib/date-utils';
+import { formatDate, formatDateTime, toInputDateStr, eventDateTimePayload, eventDateTimeProblem } from '@/lib/date-utils';
+import { EventDateTimeFields } from './event-date-time-fields';
 import {
   useAdmissionRequests,
   useAcceptAdmissionRequest,
@@ -321,6 +322,7 @@ function AcceptRequestDialog({
   const [reservedDate, setReservedDate] = useState(toInputDateStr());
   const [expectedAdmission, setExpectedAdmission] = useState('');
   const [admissionDate, setAdmissionDate] = useState(toInputDateStr());
+  const [admissionTime, setAdmissionTime] = useState(''); // ADMIN-342
   const [expectedDischargeDate, setExpectedDischargeDate] = useState('');
   const [depositAmount, setDepositAmount] = useState<number>(0);
   const [advanceAmount, setAdvanceAmount] = useState<number>(0);
@@ -351,6 +353,7 @@ function AcceptRequestDialog({
         : '',
     );
     setAdmissionDate(toInputDateStr());
+    setAdmissionTime('');
     setExpectedDischargeDate('');
     setDepositAmount(0);
     setAdvanceAmount(0);
@@ -391,6 +394,13 @@ function AcceptRequestDialog({
       toast.error('Pick a ward to create a reservation');
       return;
     }
+    if (action === 'admit') {
+      const problem = eventDateTimeProblem(admissionDate, admissionTime, 'admission');
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
+    }
     try {
       await accept.mutateAsync({
         id: request.id,
@@ -413,7 +423,7 @@ function AcceptRequestDialog({
               ? {
                   directAdmit: true,
                   ...(admissionDate
-                    ? { admissionDate: new Date(admissionDate).toISOString() }
+                    ? { admissionDate: eventDateTimePayload(admissionDate, admissionTime) }
                     : {}),
                   ...(expectedDischargeDate
                     ? { expectedDischargeDate: new Date(expectedDischargeDate).toISOString() }
@@ -614,15 +624,14 @@ function AcceptRequestDialog({
                 </>
               ) : (
                 <>
-                  <div>
-                    <Label className="text-xs font-medium">Admission Date</Label>
-                    <Input
-                      type="date"
-                      value={admissionDate}
-                      onChange={(e) => setAdmissionDate(e.target.value)}
-                      className="mt-1"
-                    />
-                  </div>
+                  <EventDateTimeFields
+                    label="Admission Date"
+                    labelClassName="text-xs font-medium"
+                    date={admissionDate}
+                    time={admissionTime}
+                    onDateChange={setAdmissionDate}
+                    onTimeChange={setAdmissionTime}
+                  />
 
                   <div>
                     <Label className="text-xs font-medium">Expected Discharge</Label>

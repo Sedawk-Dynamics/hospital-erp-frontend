@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Copy,
   Eye,
+  FileSignature,
   FileText,
   Loader2,
   MoreVertical,
@@ -47,6 +48,7 @@ import {
   useCloneTemplate,
   useArchiveHospitalForm,
   useRestoreHospitalForm,
+  useSetOtConsentForm,
   FORM_CATEGORIES,
   type HospitalForm,
   type FormCategory,
@@ -80,6 +82,7 @@ export default function HospitalFormsSettingsPage({
   const cloneTpl = useCloneTemplate();
   const archiveForm = useArchiveHospitalForm();
   const restoreForm = useRestoreHospitalForm();
+  const setOtConsent = useSetOtConsentForm();
 
   const [tab, setTab] = useState<FormsTab>(TABS.includes(requested as FormsTab) ? (requested as FormsTab) : 'active');
   const [search, setSearch] = useState('');
@@ -155,6 +158,17 @@ export default function HospitalFormsSettingsPage({
       toast.success('Form archived. Past submissions remain readable.');
       setArchiveTarget(null);
       setArchiveReason('');
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed';
+      toast.error(msg);
+    }
+  }
+
+  async function handleOtConsent(f: HospitalForm) {
+    const enabled = !f.isOtConsent;
+    try {
+      await setOtConsent.mutateAsync({ id: f.id, enabled });
+      toast.success(enabled ? `"${f.name}" is now the OT consent form` : `"${f.name}" is no longer the OT consent form`);
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed';
       toast.error(msg);
@@ -242,6 +256,11 @@ export default function HospitalFormsSettingsPage({
                         >
                           {f.name}
                         </Link>
+                        {f.isOtConsent && (
+                          <Badge className="bg-primary/10 text-primary" data-testid="ot-consent-badge">
+                            OT consent form
+                          </Badge>
+                        )}
                         {f.hasUnpublishedChanges && (
                           <Badge variant="secondary" data-testid="unpublished-changes-badge">
                             Unpublished changes
@@ -273,7 +292,7 @@ export default function HospitalFormsSettingsPage({
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
-                          <button className="p-1 rounded hover:bg-surface-container-high">
+                          <button aria-label={`More actions for ${f.name}`} className="p-1 rounded hover:bg-surface-container-high">
                             <MoreVertical className="h-4 w-4" />
                           </button>
                         }
@@ -290,6 +309,10 @@ export default function HospitalFormsSettingsPage({
                         <DropdownMenuItem onClick={() => openPreview(f)}>
                           <Eye className="h-3.5 w-3.5 mr-2" />
                           Preview
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOtConsent(f)}>
+                          <FileSignature className="h-3.5 w-3.5 mr-2" />
+                          {f.isOtConsent ? 'Stop using as OT consent form' : 'Use as OT consent form'}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => setArchiveTarget(f)}

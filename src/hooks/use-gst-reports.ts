@@ -168,7 +168,7 @@ export const useB2bRegister = (q: GstReportQuery, on = true) =>
     period: GstPeriod;
     invoices: Array<TaxTotals & {
       billId: string; billNumber: string; invoiceNumber: string | null;
-      documentType: string | null; billDate: string; recipientGstin: string | null;
+      documentType: string | null; billDate: string; recipientGstin: string | null; recipientLegalName?: string | null;
       placeOfSupplyStateCode: string | null; isInterState: boolean; patientName: string | null;
     }>;
     totals: TaxTotals;
@@ -328,7 +328,7 @@ export const useAdvancesReport = (q: GstReportQuery, on = true) =>
   useReport<{
     period: GstPeriod;
     rows: Array<{
-      advanceId: string; voucherNumber: string | null; date: string;
+      advanceId: string; admissionId?: string | null; voucherNumber: string | null; date: string;
       patientName: string | null; mrn: string | null; source: string;
       amount: number; gstTreatment: string | null; taxRatePercent: number;
       taxableValue: number; taxAmount: number;
@@ -341,6 +341,14 @@ export const useAdvancesReport = (q: GstReportQuery, on = true) =>
       adjustedAgainstInvoices: { count: number; amount: number };
       unclassifiedCount: number;
     };
+    /** Gap 283: each stay's register balance against its deposit ledger. Null if it could not be read. */
+    ledgerCheck?: {
+      compared: number; outsidePeriod: number; agrees: boolean;
+      differences: Array<{
+        admissionId: string; patientName: string | null; mrn: string | null;
+        registerBalance: number; ledgerBalance: number; difference: number; reason: string;
+      }>;
+    } | null;
   }>('advances', '/gst/reports/advances', q, on);
 
 // ── Group B — purchases and input tax credit ───────────────────────────────
@@ -867,6 +875,18 @@ export interface Gstr9TableRow {
   source: string;
 }
 
+/** An old invoice or credit note line whose CGST and SGST are one paisa apart. */
+export interface Gstr9RoundingLine {
+  ref: string;
+  documentNumber: string | null;
+  date: string;
+  description: string;
+  cgstAmount: number;
+  sgstAmount: number;
+  cgstAdded: number;
+  sgstAdded: number;
+}
+
 /**
  * GSTR-9 — the annual return, folded from the same monthly reports so it cannot
  * disagree with the twelve returns it summarises.
@@ -893,11 +913,14 @@ export const useGstr9 = (financialYear: string | undefined, on = true) =>
       label: string;
       annual: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
       sumOfMonths: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
+      /** Paisas the return added to old lines so CGST equals SGST. */
+      roundingAdded?: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
       difference: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
       agrees: boolean;
       months: Array<{ month: string; taxableValue: number; cgstAmount: number; sgstAmount: number; igstAmount: number; taxAmount: number }>;
       filed: { months: number; taxableValue?: number; cgstAmount?: number; sgstAmount?: number; igstAmount?: number };
       cgstSgstGap: number;
+      roundingLines?: Gstr9RoundingLine[];
     };
     rateWise: RateSummaryRow[];
     reconciliation: {

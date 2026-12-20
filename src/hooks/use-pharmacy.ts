@@ -2516,6 +2516,8 @@ export interface StockLedgerEntry {
   /** Gap 347: who made the movement (null where never recorded). */
   by?: string | null;
   referenceId: string;
+  /** ADMIN-349: the bill (PH-…), transfer, return, indent or invoice number; null when none. */
+  documentNumber?: string | null;
   /** Running balance after this row — only when filtered to one drug. */
   balance: number | null;
   /** Rebuilt from source documents (predates the movement log). */

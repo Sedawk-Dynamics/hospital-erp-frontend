@@ -77,11 +77,15 @@ const FIGURES: Record<ReceivableFigure, { label: string; hint: string }> = {
   },
   awaitingDecision: {
     label: 'Awaiting payer decision',
-    hint: 'Claimed amount of claims still with the payer (submitted, under review, query raised or response sent). Not yet a receivable — Insurance → Outstanding leaves it out.',
+    hint: "The payer's share (claimed amount less the patient's co-pay and deductible) of claims still with the payer (submitted, under review, query raised or response sent), never more than the bill still owes. Not yet a receivable — Insurance → Outstanding leaves it out.",
   },
   otherPayer: {
     label: 'Other payer balance',
-    hint: 'Payer share on open bills not explained by an approved or pending claim (e.g. a settled claim with a balance left on the bill, or a claim figure that differs from the bill share).',
+    hint: 'Payer share on open bills with no approved or pending claim behind it (e.g. a settled claim with a balance left on the bill, or a bill sent to the payer without a claim). Never negative.',
+  },
+  claimAboveBill: {
+    label: 'Claimed above the bill',
+    hint: 'What claims ask the payer for beyond what the bill still owes. Not part of the outstanding — a claim cannot be higher than the bill, so these claims need correcting.',
   },
 };
 
@@ -117,9 +121,18 @@ export function ReceivablesTab() {
   const stats = data?.stats;
   const open = (f: ReceivableFigure) => setFigure({ figure: f, title: FIGURES[f].label });
   const otherPayer = stats?.totalOtherPayer ?? 0;
-  const approvedVsInsurance =
+  const aboveBill = stats?.totalClaimAboveBill ?? 0;
+  // ADMIN-287: Insurance → Outstanding = approved receivable here + approved
+  // claim money above the bill + approved claims whose bill is already closed.
+  // Whatever is left after those is down to the payer filter or search.
+  const closed = stats?.insuranceOnClosedBills;
+  const insuranceGap =
     stats?.insuranceOutstanding != null && stats?.totalApprovedReceivable != null
       ? Math.round((stats.insuranceOutstanding - stats.totalApprovedReceivable) * 100) / 100
+      : null;
+  const insuranceUnexplained =
+    insuranceGap != null
+      ? Math.round((insuranceGap - (stats?.totalApprovedAboveBill ?? 0) - (closed?.amount ?? 0)) * 100) / 100
       : null;
 
   return (
@@ -198,18 +211,68 @@ export function ReceivablesTab() {
               <span className="ml-1 text-error">(difference {fmt(stats.payerReconciliationDifference ?? 0)})</span>
             )}
           </p>
-          {approvedVsInsurance != null && type !== 'patient' && (
+          {aboveBill >= 0.01 && (
+            <p className="text-error">
+              Claimed above the bill <Fig f="claimAboveBill" value={aboveBill} onOpen={open} /> — not part of the
+              outstanding. A claim cannot be higher than the bill; open it to see which claims to correct.
+            </p>
+          )}
+          {insuranceGap != null && type !== 'patient' && (
             <p>
-              {Math.abs(approvedVsInsurance) < 0.01 ? (
+              {Math.abs(insuranceGap) < 0.01 ? (
                 <>Approved receivable matches Insurance → Outstanding ({fmt(stats.insuranceOutstanding ?? 0)}).</>
               ) : (
                 <>
-                  Insurance → Outstanding is {fmt(stats.insuranceOutstanding ?? 0)} across all live claims; the{' '}
-                  {fmt(approvedVsInsurance)} difference is on claims outside this view
-                  {type !== 'all' || search.trim() ? ' (payer filter or search applied)' : ' (their bill is no longer open)'}.
+                  Insurance → Outstanding {fmt(stats.insuranceOutstanding ?? 0)} = approved receivable{' '}
+                  {fmt(stats.totalApprovedReceivable ?? 0)}
+                  {(stats.totalApprovedAboveBill ?? 0) >= 0.01 && (
+                    <> + {fmt(stats.totalApprovedAboveBill ?? 0)} approved above the bill</>
+                  )}
+                  {(closed?.amount ?? 0) >= 0.01 && (
+                    <> + {fmt(closed?.amount ?? 0)} on {closed?.count} approved claim{closed?.count === 1 ? '' : 's'} whose bill is already closed</>
+                  )}
+                  {insuranceUnexplained != null && Math.abs(insuranceUnexplained) >= 0.01 && (
+                    <>
+                      {' '}{insuranceUnexplained > 0 ? '+' : '−'} {fmt(Math.abs(insuranceUnexplained))}
+                      {type !== 'all' || search.trim() ? ' outside the payer filter or search' : ' not matched to an open bill'}
+                    </>
+                  )}
+                  .
                 </>
               )}
             </p>
+          )}
+          {closed && closed.count > 0 && type !== 'patient' && (
+            <details>
+              <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-primary">
+                Show the {closed.count} approved claim{closed.count === 1 ? '' : 's'} on closed bills
+              </summary>
+              <table className="mt-1 w-full text-[11px]">
+                <thead>
+                  <tr className="text-left">
+                    <th className="py-0.5 pr-2 font-semibold">Claim</th>
+                    <th className="py-0.5 pr-2 font-semibold">Bill</th>
+                    <th className="py-0.5 pr-2 font-semibold">Bill status</th>
+                    <th className="py-0.5 pr-2 font-semibold">Patient</th>
+                    <th className="py-0.5 text-right font-semibold">Payer still owes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {closed.claims.map((c) => (
+                    <tr key={c.claimId ?? `${c.claimNumber}-${c.billNumber}`}>
+                      <td className="py-0.5 pr-2">{c.claimNumber ?? '—'}</td>
+                      <td className="py-0.5 pr-2">{c.billNumber ?? '—'}</td>
+                      <td className="py-0.5 pr-2 capitalize">{(c.billStatus ?? '—').replace(/_/g, ' ')}</td>
+                      <td className="py-0.5 pr-2">{c.patientName ?? '—'}{c.mrn ? ` (${c.mrn})` : ''}</td>
+                      <td className="py-0.5 text-right">{fmt(c.outstanding)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {closed.count > closed.claims.length && (
+                <p className="mt-1">Showing the largest {closed.claims.length} of {closed.count}.</p>
+              )}
+            </details>
           )}
           {(stats.cancelledCount ?? 0) > 0 && (
             <p>
@@ -329,6 +392,11 @@ export function ReceivablesTab() {
                       </td>
                       <td className="px-4 py-3 text-right text-on-surface-variant">
                         {isPayer ? fmt(r.awaitingDecisionAmount ?? 0) : '—'}
+                        {isPayer && (r.claimAboveBillAmount ?? 0) >= 0.01 && (
+                          <div className="font-label text-[10px] text-error" title={FIGURES.claimAboveBill.hint}>
+                            + {fmt(r.claimAboveBillAmount ?? 0)} claimed above the bill
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span

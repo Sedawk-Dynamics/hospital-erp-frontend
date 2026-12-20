@@ -427,6 +427,13 @@ export function HsnSummaryView({ q }: { q: Q }) {
 
 // ── A-4 / A-5 ──────────────────────────────────────────────────────────────
 
+/** "33 – Tamil Nadu": a bare code next to a GSTIN from another state reads as a mistake (gap 265). */
+const placeOfSupplyLabel = (code: string | null | undefined) =>
+  code ? [code, gstStateName(code)].filter(Boolean).join(' – ') : '';
+
+const taxTypeLabel = (r: { isInterState: boolean; taxAmount: number }) =>
+  Number(r.taxAmount) === 0 ? 'No tax' : r.isInterState ? 'IGST' : 'CGST + SGST';
+
 export function B2bRegisterView({ q }: { q: Q }) {
   const { data, isLoading } = R.useB2bRegister(q);
   // Gap 282: the B2B lines (the same register query the server folds), read
@@ -439,8 +446,10 @@ export function B2bRegisterView({ q }: { q: Q }) {
     { key: 'date', label: 'Date', cell: (r) => formatDate(r.billDate), csv: (r) => formatDate(r.billDate) },
     { key: 'inv', label: 'Invoice No.', cell: (r) => r.invoiceNumber ?? r.billNumber, csv: (r) => r.invoiceNumber ?? r.billNumber },
     { key: 'gstin', label: 'Recipient GSTIN', cell: (r) => r.recipientGstin ?? '—', csv: (r) => r.recipientGstin ?? '' },
+    { key: 'buyer', label: 'Buyer', cell: (r) => r.recipientLegalName ?? '—', csv: (r) => r.recipientLegalName ?? '' },
     { key: 'name', label: 'Patient', cell: (r) => r.patientName ?? '—', csv: (r) => r.patientName ?? '' },
-    { key: 'pos', label: 'POS', cell: (r) => r.placeOfSupplyStateCode ?? '—', csv: (r) => r.placeOfSupplyStateCode ?? '' },
+    { key: 'pos', label: 'Place of supply', cell: (r) => placeOfSupplyLabel(r.placeOfSupplyStateCode) || '—', csv: (r) => placeOfSupplyLabel(r.placeOfSupplyStateCode) },
+    { key: 'taxType', label: 'Tax type', cell: (r) => taxTypeLabel(r), csv: (r) => taxTypeLabel(r) },
     { key: 'taxable', label: 'Value (before tax)', align: 'right', cell: (r) => plain(r.taxableValue), csv: (r) => r.taxableValue },
     { key: 'tax', label: 'Tax', align: 'right', cell: (r) => plain(r.taxAmount), csv: (r) => r.taxAmount },
     { key: 'total', label: 'Invoice value', align: 'right', cell: (r) => plain(r.totalAmount), csv: (r) => r.totalAmount },
@@ -473,6 +482,11 @@ export function B2bRegisterView({ q }: { q: Q }) {
           onExcel={() => exportXlsx('gst-b2b-register', cols, rows, q)} onPdf={() => exportPdf('gst-b2b-register', cols, rows, q)} disabled={!rows.length} />
       </div>
       <ReportTable columns={cols} rows={rows} empty="No supplies to a GST-registered recipient in this period." />
+      <p className="text-xs text-muted-foreground">
+        Place of supply is where the treatment is given or the goods are handed over, not the buyer&apos;s state. A buyer
+        registered in another state is still charged CGST + SGST. If goods are sent to another state, choose &quot;Goods
+        shipped to another place&quot; on the draft hospital bill; that bill is charged IGST.
+      </p>
     </div>
   );
 }
@@ -1158,6 +1172,40 @@ export function Gstr3bView({ q }: { q: Q }) {
 
 // ── A-10 ───────────────────────────────────────────────────────────────────
 
+type LedgerCheck = NonNullable<NonNullable<ReturnType<typeof R.useAdvancesReport>['data']>['ledgerCheck']>;
+
+/** Gap 283: the register's balance for each stay against the stay's deposit ledger. */
+function DepositLedgerCheck({ check }: { check: LedgerCheck }) {
+  const skipped = check.outsidePeriod
+    ? ` ${check.outsidePeriod} stay(s) also have deposits outside these dates, so they are not compared here.`
+    : '';
+  return (
+    <section className="space-y-2">
+      <TieBack
+        against="the deposit ledger"
+        agrees={check.agrees}
+        detail={
+          check.agrees
+            ? `What this register shows as held matches the deposit ledger for all ${check.compared} stay(s).${skipped}`
+            : `${check.differences.length} of ${check.compared} stay(s) differ from the deposit ledger.${skipped}`
+        }
+      />
+      {check.differences.length ? (
+        <ReportTable
+          columns={[
+            { key: 'p', label: 'Patient', cell: (r: LedgerCheck['differences'][number]) => r.patientName ?? r.mrn ?? '—' },
+            { key: 'r', label: 'Held in this register', align: 'right', cell: (r: LedgerCheck['differences'][number]) => plain(r.registerBalance) },
+            { key: 'l', label: 'Held in deposit ledger', align: 'right', cell: (r: LedgerCheck['differences'][number]) => plain(r.ledgerBalance) },
+            { key: 'd', label: 'Difference', align: 'right', cell: (r: LedgerCheck['differences'][number]) => plain(r.difference) },
+            { key: 'w', label: 'Why', cell: (r: LedgerCheck['differences'][number]) => r.reason },
+          ]}
+          rows={check.differences}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function AdvancesView({ q }: { q: Q }) {
   const { data, isLoading } = R.useAdvancesReport(q);
   const d = useStatDrill();
@@ -1203,6 +1251,7 @@ export function AdvancesView({ q }: { q: Q }) {
           onExcel={() => exportXlsx('gst-advances', cols, rows, q)} onPdf={() => exportPdf('gst-advances', cols, rows, q)} disabled={!rows.length} />
       </div>
       <ReportTable columns={cols} rows={rows} />
+      {data?.ledgerCheck ? <DepositLedgerCheck check={data.ledgerCheck} /> : null}
       {(data?.summary.unclassifiedCount ?? 0) > 0 ? (
         <ReportNotes
           notes={[

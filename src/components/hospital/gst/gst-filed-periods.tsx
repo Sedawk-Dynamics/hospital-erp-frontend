@@ -36,6 +36,10 @@ import {
 // the original snapshot; the trail of every reopen and correction is shown.
 // ============================================================
 
+/** "102026" → "Oct-2026", for a file a person saves (gap 310). */
+const periodFileName = (code: string | null | undefined) =>
+  code ? formatReturnPeriod(code).replace(/\s+/g, '-') : '';
+
 const errorText = (err: unknown, fallback: string) =>
   (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
   (err instanceof Error ? err.message : fallback);
@@ -492,7 +496,7 @@ export function FiledPeriodsView({ q }: { q: GstReportQuery }) {
               </div>
               <div className="flex justify-end">
                 <ExportButton
-                  {...exportAll(`gst-filed-period-${detail.data.returnPeriod ?? 'snapshot'}`, snapshotCols, snapshotRows, {})}
+                  {...exportAll(`gst-filed-period-${periodFileName(detail.data.returnPeriod) || 'snapshot'}`, snapshotCols, snapshotRows, {})}
                   disabled={!snapshotRows.length}
                 />
               </div>
@@ -504,7 +508,7 @@ export function FiledPeriodsView({ q }: { q: GstReportQuery }) {
                     <History className="h-4 w-4" /> Snapshots and corrections
                   </h3>
                   <ExportButton
-                    {...exportAll(`gst-filed-period-${detail.data.returnPeriod ?? 'history'}-history`, historyCols, history, {})}
+                    {...exportAll(`gst-filed-period-${periodFileName(detail.data.returnPeriod) || 'all'}-history`, historyCols, history, {})}
                     disabled={!history.length}
                   />
                 </div>

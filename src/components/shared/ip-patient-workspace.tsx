@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Activity,
   AlertTriangle,
@@ -1642,6 +1643,8 @@ function EmergencyDetailsSection({ patientId }: { patientId: string }) {
 
 export default function IPPatientWorkspace({ admissionId, role, backHref }: IPPatientWorkspaceProps) {
   const back = backHref ?? defaultBackHref(role);
+  // ?tab=ledger: the "add the surgery cost" links open straight on the ledger.
+  const openTab = useSearchParams()?.get('tab');
   const { user } = useAuthStore();
   const userRoles = user?.roles ?? (user?.role?.name ? [user.role.name] : []);
   const allowedTabs = useMemo(() => visibleWorkspaceTabs(userRoles), [userRoles]);
@@ -1694,7 +1697,7 @@ export default function IPPatientWorkspace({ admissionId, role, backHref }: IPPa
       <PatientSafetyBanner patientId={patientId} />
       <LatestVitalsStrip patientId={patientId} role={role} admissionId={admissionId} />
 
-      <Tabs defaultValue="overview" className="w-full">
+      <Tabs defaultValue={openTab === 'ledger' ? openTab : 'overview'} className="w-full">
         <TabsList variant="line" className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           {canSee('emar') && <TabsTrigger value="emar">eMAR</TabsTrigger>}

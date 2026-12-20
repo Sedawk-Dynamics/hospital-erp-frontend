@@ -43,6 +43,7 @@ import {
   MessageSquare,
   type LucideIcon,
   Calculator,
+  Syringe,
 } from 'lucide-react';
 import type { ModuleKey } from '@/stores/module-store';
 
@@ -206,6 +207,10 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       { label: 'Registry', href: '/doctor/registry', icon: FileBarChart },
       { label: 'MRD', href: '/doctor/mrd', icon: FolderArchive },
       { label: 'OT List', href: '/doctor/ot-list', icon: HeartPulse },
+      // The OT desk's scheduling screen: book, approve, (re)schedule any case.
+      { label: 'OT Scheduling', href: '/doctor/ot-schedule', icon: Scissors },
+      // Surgeries that name this doctor as the anaesthetist.
+      { label: 'My Anaesthesia Cases', href: '/doctor/anaesthesia', icon: Syringe },
       // The request endpoint was always open to doctors, but the only way in
       // was a row icon inside an OT-case dialog — so QA reported the action as
       // missing. This is its entry point.

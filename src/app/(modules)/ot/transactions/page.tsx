@@ -23,12 +23,12 @@ import { fullName } from '@/lib/person-name';
 import { getApiErrorMessage } from '@/lib/utils';
 
 // Pushing an OT charge to the hospital bill creates/finalizes a bill and can
-// record payment — a billing action, so it's limited to hospital admins
-// (the backend requires billing:create, which only admin/super_admin hold here).
+// record payment — a billing action, so it's limited to the front desk and
+// hospital admins (the server applies the same rule).
 function useCanBillToHospital() {
   const roleSlug = useAuthStore((s) => s.user?.role?.slug);
   const n = (roleSlug ?? '').toLowerCase().replace(/[\s-]+/g, '_');
-  return n === 'admin' || n === 'hospital_manager' || n === 'super_admin';
+  return n === 'front_desk' || n === 'admin' || n === 'hospital_manager' || n === 'super_admin';
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -205,15 +205,17 @@ export default function OTTransactionsPage() {
                     </td>
                     <td className="px-4 py-2">
                       <div className="flex items-center justify-center gap-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8"
-                          onClick={() => setEditingId(r)}
-                          title="Set billing amount / status"
-                        >
-                          <Pencil className="h-3.5 w-3.5 mr-1" /> Amount
-                        </Button>
+                        {canBill && !r.isPosted && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-8"
+                            onClick={() => setEditingId(r)}
+                            title="Set billing amount / status"
+                          >
+                            <Pencil className="h-3.5 w-3.5 mr-1" /> Amount
+                          </Button>
+                        )}
                         {canBill && !r.isPosted && !!r.chargePreview && r.status !== 'cancelled' && (
                           <Button
                             size="sm"

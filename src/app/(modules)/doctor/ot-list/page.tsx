@@ -61,9 +61,13 @@ import {
 import { useRespondToOtSchedule } from '@/hooks/use-ot';
 import { useAdmissions } from '@/hooks/use-clinical';
 import { AdmissionTypeBadge } from '@/components/shared/admission-type-badge';
+import { EmergencyOtButton } from '@/components/ot/emergency-ot-dialog';
+import { ChangeToEmergencyButton, OtPriorityChoice } from '@/components/ot/ot-priority';
 import { RequestKitDialog } from '@/components/ot-kit/request-kit-dialog';
 import { useOtKitIssues, type OtKitIssue } from '@/hooks/use-ot-kit';
 import { fullName } from '@/lib/person-name';
+import { OtConsentBadge } from '@/components/ot/ot-consent-dialog';
+import { AnaesthesiaStatus } from '@/components/ot/anaesthesia-status';
 
 const AWAITING_DOCTOR = 'awaiting_doctor';
 
@@ -120,7 +124,7 @@ export default function DoctorOTListPage() {
   const [speciality, setSpeciality] = useState('');
   const [preferredDate, setPreferredDate] = useState('');
   const [preferredTime, setPreferredTime] = useState('');
-  const [priority, setPriority] = useState('routine');
+  const [priority, setPriority] = useState('');
   const [preOpDiagnosis, setPreOpDiagnosis] = useState('');
   const [otNotes, setOtNotes] = useState('');
 
@@ -188,12 +192,16 @@ export default function DoctorOTListPage() {
     setSpeciality('');
     setPreferredDate('');
     setPreferredTime('');
-    setPriority('routine');
+    setPriority('');
     setPreOpDiagnosis('');
     setOtNotes('');
   };
 
   const handleCreateOTRequest = useCallback(async () => {
+    if (!priority) {
+      toast.error('Choose Planned, Urgent or Emergency');
+      return;
+    }
     if (!selectedPatient) {
       toast.error('Please select a patient');
       return;
@@ -251,6 +259,7 @@ export default function DoctorOTListPage() {
           <Button variant="outline" size="icon" className="h-8 w-8">
             <Printer className="h-4 w-4" />
           </Button>
+          <EmergencyOtButton />
           <Button className="gap-1.5 h-8" onClick={() => setCreateDialogOpen(true)}>
             <Plus className="h-4 w-4" />
             New OT Request
@@ -403,7 +412,7 @@ export default function DoctorOTListPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm text-foreground">{req.otName || '-'}</td>
+                      <td className="px-4 py-3 text-sm text-foreground">{req.ot?.name || '-'}</td>
                       <td className="px-4 py-3">
                         <div>
                           <p className="font-medium text-foreground text-xs">{req.surgeryName}</p>
@@ -456,6 +465,17 @@ export default function DoctorOTListPage() {
                         )}>
                           {statusLabel(req.status)}
                         </span>
+                        <div className="mt-1 empty:hidden">
+                          <OtConsentBadge consent={req.consent} status={req.status} urgency={req.priority} />
+                        </div>
+                        <div className="mt-1 empty:hidden">
+                          <AnaesthesiaStatus
+                            otRequestId={req.id}
+                            anaesthesia={req.anaesthesia}
+                            status={req.status}
+                            hasAnaesthetist={!!req.anaesthetistId}
+                          />
+                        </div>
                         {awaiting && (
                           <div className="mt-1">
                             <Badge
@@ -586,6 +606,8 @@ export default function DoctorOTListPage() {
             <DialogTitle>New OT Request</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 pt-2">
+            <OtPriorityChoice value={priority} onChange={setPriority} />
+
             {/* Patient Search */}
             <div>
               <label className="text-sm font-medium">Patient *</label>
@@ -668,7 +690,7 @@ export default function DoctorOTListPage() {
                 <Input
                   value={surgeryType}
                   onChange={(e) => setSurgeryType(e.target.value)}
-                  placeholder="e.g., Elective"
+                  placeholder="e.g., Major"
                   className="mt-1"
                 />
               </div>
@@ -709,20 +731,6 @@ export default function DoctorOTListPage() {
               This is your preference. The OT desk confirms the theatre slot — if they have to move
               it, you will be asked to approve the new time before the surgery goes ahead.
             </p>
-
-            <div>
-              <label className="text-sm font-medium">Priority</label>
-              <Select value={priority} onValueChange={(v) => setPriority(v ?? 'routine')}>
-                <SelectTrigger className="mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="routine">Routine</SelectItem>
-                  <SelectItem value="urgent">Urgent</SelectItem>
-                  <SelectItem value="emergency">Emergency</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
 
             <div>
               <label className="text-sm font-medium">Pre-Op Diagnosis</label>
@@ -814,7 +822,21 @@ function OTDetailsDialog({
             </h4>
             <Row label="I asked for" value={slotText(r.preferredDate, r.preferredTime) ?? undefined} />
             <Row label="Booked" value={slotText(r.scheduledDate, r.scheduledStartTime) ?? undefined} />
-            <Row label="Theatre" value={r.otName} />
+            <Row label="Theatre" value={r.ot?.name} />
+          </section>
+          <section className="space-y-1">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Checks before surgery
+            </h4>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <OtConsentBadge consent={r.consent} status={r.status} urgency={r.priority} />
+              <AnaesthesiaStatus
+                otRequestId={r.id}
+                anaesthesia={r.anaesthesia}
+                status={r.status}
+                hasAnaesthetist={!!r.anaesthetistId}
+              />
+            </div>
           </section>
           {(r.rescheduleReason || r.doctorResponse) && (
             <section>
@@ -854,6 +876,7 @@ function OTDetailsDialog({
           <OtKitStatusSection otRequestId={r.id} />
         </div>
         <DialogFooter>
+          <ChangeToEmergencyButton request={r} />
           {awaiting && <Button onClick={onRespond}>Review new time</Button>}
           {KIT_REQUESTABLE.has(r.status) && (
             <Button variant="outline" className="gap-1.5" onClick={onRequestKit}>
@@ -1057,7 +1080,7 @@ function RespondToRescheduleDialog({
           </p>
           <p className="font-semibold text-amber-700">
             OT desk booked {slotText(r.scheduledDate, r.scheduledStartTime) ?? 'a new slot'}
-            {r.otName ? ` in ${r.otName}` : ''}
+            {r.ot?.name ? ` in ${r.ot.name}` : ''}
           </p>
           {r.rescheduleReason && (
             <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[13px] text-amber-900">

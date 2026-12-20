@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { SurgeryConsents } from '../../_components/surgery-consents';
 
 interface Vital {
   recordedAt?: string | null; bp?: string | null; pulse?: number | null; temp?: number | null;
@@ -133,6 +134,8 @@ export default function AdmissionDetailPage() {
           )}
         </div>
       </div>
+
+      <SurgeryConsents admissionId={a.id} />
 
       {/* Admission + patient info */}
       <Section icon={ClipboardList} title="Admission details">

@@ -24,14 +24,15 @@ import {
   useAdmissionLedger, useAddIpCharge, useRemoveIpCharge, useAdmissionActivity,
   type ActivityEvent, type LedgerLine,
 } from '@/hooks/use-ip-ledger';
+import { SurgeryCostCard } from '@/components/ot/surgery-cost-card';
 import { IpProgressNoteComposer } from '@/components/doctor/ip-progress-note-composer';
 
 type Role = 'doctor' | 'nurse' | 'admin';
 
-// Categories offered in the MANUAL add-charge dialog. Lab, imaging (radiology),
-// pharmacy and OT/surgery are deliberately NOT here — those charges flow onto the
-// ledger automatically when the doctor orders them, so offering them here would
-// double-count.
+// Categories offered in the MANUAL add-charge dialog. Lab, imaging (radiology)
+// and pharmacy are deliberately NOT here — those charges flow onto the ledger
+// automatically when the doctor orders them, so offering them here would
+// double-count. Surgery has its own box (SurgeryCostCard).
 const CATEGORY_OPTIONS: { value: string; label: string }[] = [
   { value: 'consultation', label: 'Doctor / professional fee' },
   { value: 'procedure', label: 'Nursing / procedure' },
@@ -119,7 +120,7 @@ function AddChargeDialog({
           <DialogDescription>
             {role === 'nurse'
               ? 'Record a nursing procedure, consumable or bed charge.'
-              : 'Record a treatment, consumable or other hospital charge. Lab, imaging and pharmacy are added automatically when ordered.'}
+              : 'Record a treatment, consumable or other hospital charge. Lab, imaging and pharmacy are added automatically when ordered. The front desk or hospital admin adds the surgery cost.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -386,6 +387,7 @@ export function IpLedgerPanel({ admissionId, patientId, role }: { admissionId: s
           <p className="text-xs text-muted-foreground">Ledger unavailable.</p>
         ) : (
           <div className="space-y-3">
+            <SurgeryCostCard surgeries={ledger.surgeriesToBill ?? []} canAdd={!!ledger.canAddSurgeryCost} />
             {/* Totals strip */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-lg border bg-card px-3 py-2">
@@ -506,7 +508,7 @@ export function IpLedgerPanel({ admissionId, patientId, role }: { admissionId: s
               </div>
             )}
           <p className="text-[11px] text-muted-foreground">
-            <span className="text-amber-600">Pending</span> = auto-charges (bed days, doctor fee, lab, imaging, pharmacy) not yet posted — they are billed automatically at discharge.
+            <span className="text-amber-600">Pending</span> = auto-charges (bed days, doctor fee, lab, imaging, pharmacy) not yet posted — they are billed automatically at discharge. A surgery cost is never automatic: the front desk or hospital admin adds it.
           </p>
         </div>
       )}

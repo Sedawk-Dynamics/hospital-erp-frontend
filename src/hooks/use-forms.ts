@@ -22,6 +22,7 @@ export type FormFieldType =
   | 'yesno'
   | 'text_duration'
   | 'number_date'
+  | 'signature'
   | 'section'
   | 'divider';
 
@@ -129,7 +130,7 @@ export interface FormFieldBase {
   type: FormFieldType;
   helpText?: string | null;
   required?: boolean;
-  width?: 'full' | 'half' | 'third';
+  width?: 'full' | 'half' | 'third' | 'quarter';
   placeholder?: string | null;
   defaultValue?: unknown;
   options?: FormFieldOption[];
@@ -214,6 +215,8 @@ export interface HospitalForm {
   hasUnpublishedChanges?: boolean;
   /** Version nurses currently see; null until first published. */
   publishedVersion?: number | null;
+  /** The one form doctors use for OT consent. */
+  isOtConsent?: boolean;
 }
 
 export interface FormSubmission {
@@ -403,6 +406,18 @@ export function useArchiveHospitalForm() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
       apiPost<HospitalForm>(`/forms/${id}/archive`, { reason }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['hospital-forms'] });
+    },
+  });
+}
+
+/** Choose this form as the hospital's OT consent form, or stop using it. */
+export function useSetOtConsentForm() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      apiPut<HospitalForm>(`/forms/${id}/ot-consent`, { enabled }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['hospital-forms'] });
     },

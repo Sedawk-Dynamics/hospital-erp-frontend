@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { toInputDateStr } from '@/lib/date-utils';
+import { toInputDateStr, eventDateTimePayload, eventDateTimeProblem } from '@/lib/date-utils';
+import { EventDateTimeFields } from './event-date-time-fields';
 import { Search, Plus, BedDouble, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
@@ -256,6 +257,7 @@ function AdmitReservationDialog({
   const admit = useAdmitReservation();
   const [bedId, setBedId] = useState('');
   const [admissionDate, setAdmissionDate] = useState(toInputDateStr());
+  const [admissionTime, setAdmissionTime] = useState(''); // ADMIN-342
   const [expectedDischarge, setExpectedDischarge] = useState('');
   const [depositAmount, setDepositAmount] = useState<number>(0);
   const [admissionReason, setAdmissionReason] = useState('');
@@ -264,6 +266,7 @@ function AdmitReservationDialog({
     if (open && reservation) {
       setBedId(reservation.bedId ?? '');
       setAdmissionDate(toInputDateStr());
+      setAdmissionTime('');
       setExpectedDischarge('');
       setDepositAmount(Number(reservation.advanceAmount ?? 0));
       setAdmissionReason(reservation.diagnosis ?? '');
@@ -306,6 +309,11 @@ function AdmitReservationDialog({
 
   const handleSubmit = async () => {
     if (!reservation) return;
+    const problem = eventDateTimeProblem(admissionDate, admissionTime, 'admission');
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
     // Bed is optional — admit without one and assign it later from the IP
     // workspace, or use the bed the reservation blocked.
     try {
@@ -313,7 +321,7 @@ function AdmitReservationDialog({
         id: reservation.id,
         payload: {
           ...(bedId ? { bedId } : {}),
-          ...(admissionDate ? { admissionDate: new Date(admissionDate).toISOString() } : {}),
+          ...(admissionDate ? { admissionDate: eventDateTimePayload(admissionDate, admissionTime) } : {}),
           ...(expectedDischarge
             ? { expectedDischargeDate: new Date(expectedDischarge).toISOString() }
             : {}),
@@ -389,15 +397,14 @@ function AdmitReservationDialog({
               </Select>
             </div>
 
-            <div>
-              <Label className="text-xs font-medium">Admission Date</Label>
-              <Input
-                type="date"
-                value={admissionDate}
-                onChange={(e) => setAdmissionDate(e.target.value)}
-                className="mt-1"
-              />
-            </div>
+            <EventDateTimeFields
+              label="Admission Date"
+              labelClassName="text-xs font-medium"
+              date={admissionDate}
+              time={admissionTime}
+              onDateChange={setAdmissionDate}
+              onTimeChange={setAdmissionTime}
+            />
 
             <div>
               <Label className="text-xs font-medium">Expected Discharge</Label>
