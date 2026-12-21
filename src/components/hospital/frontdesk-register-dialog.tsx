@@ -1,16 +1,20 @@
 'use client';
 
+import { useBookingChargePreview } from '@/hooks/use-follow-up-rules';
+import {
+  consultationFeeText, followUpNote, isWaivedFollowUp, ruleHint, rupees, WAIVED_LABEL,
+} from '@/lib/follow-up-fee';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod/v4';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { toInputDateStr, formatDate, getCurrentISTTime, isToday } from '@/lib/date-utils';
+import { toInputDateStr, formatDate, getCurrentISTTime, getCurrentISTDate, isFutureDate, formatAge } from '@/lib/date-utils';
 import {
   UserPlus, Search, Loader2, UserRound, Clock,
   CreditCard, Banknote, Smartphone, Building2,
-  ChevronLeft, CheckCircle2, ArrowRight, 
+  ChevronLeft, CheckCircle2, ArrowRight, Download,
 } from 'lucide-react';
 
 import {
@@ -36,9 +40,12 @@ import {
   useDoctorsList,
   useAvailableSlots,
 } from '@/hooks/use-hospital';
-import { cn } from '@/lib/utils';
+import { withPastFlag } from '@/lib/slots';
+import { cn, getApiErrorMessage } from '@/lib/utils';
 import { apiPost, apiPatch, apiGet } from '@/lib/api';
+import { useAuthStore } from '@/stores/auth-store';
 import type { Patient, Appointment, DoctorProfile } from '@/types';
+import { EmergencyIntakeDialog, type EmergencyIntakeDetails } from './emergency-intake-dialog';
 
 // ============================================================
 // Schemas
@@ -48,7 +55,8 @@ const patientSchema = z.object({
   firstName: z.string().min(1, 'First name is required').max(100),
   lastName: z.string().min(1, 'Last name is required').max(100),
   gender: z.enum(['male', 'female', 'other'], { error: 'Gender is required' }),
-  dateOfBirth: z.string().optional(),
+  // Gap 329: no future DOB (today is fine — a newborn).
+  dateOfBirth: z.string().optional().refine((v) => !v || !isFutureDate(v), 'Date of birth cannot be in the future'),
   phone: z
     .string()
     .min(1, 'Phone number is required')
@@ -58,6 +66,11 @@ const patientSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   zipCode: z.string().optional(),
+  idProofType: z.string().optional(),
+  idProofNumber: z.string().optional(),
+  abhaNumber: z.string().optional(),
+  consentTreatment: z.boolean().optional(),
+  consentDataSharing: z.boolean().optional(),
   relationship: z
     .enum(['self', 'spouse', 'child', 'parent', 'sibling', 'guardian', 'other'])
     .optional(),
@@ -84,6 +97,17 @@ type AccountHolder = {
   tenantId: string;
   tenant?: { id: string; name: string; slug: string } | null;
   _count?: { patients: number };
+  // Patient profiles under this account (across hospitals); used to tell whether
+  // the account already has a patient registered in the CURRENT hospital.
+  patients?: {
+    id: string;
+    tenantId: string;
+    mrn?: string | null;
+    dateOfBirth?: string | null;
+    gender?: string | null;
+    addressLine1?: string | null;
+    addressLine2?: string | null;
+  }[];
 };
 
 type ExistingProfile = {
@@ -128,6 +152,8 @@ interface FrontdeskCheckoutResult {
   status: string;
   paymentId: string | null;
   receiptNumber: string | null;
+  isFreeFollowUp?: boolean;
+  feeLabel?: string | null;
 }
 
 const QUICK_DATES = [
@@ -187,16 +213,18 @@ export function FrontDeskRegisterDialog({
   const [patientQuery, setPatientQuery] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [showPatientDropdown, setShowPatientDropdown] = useState(false);
-
-  // When ticked, the patient is saved as a provisional (TEMP-) record — every
-  // field is optional and no appointment is booked.
   const [isTemporary, setIsTemporary] = useState(false);
-  // Phone is the account key. As the number is typed we look it up: if an
-  // account holder already owns it, this patient is added under them (pick a
-  // relationship); if not, a new account is auto-created on save.
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [emergencyDetails, setEmergencyDetails] = useState<EmergencyIntakeDetails | null>(null);
   const [matchedUser, setMatchedUser] = useState<AccountHolder | null>(null);
   const [phoneLookupLoading, setPhoneLookupLoading] = useState(false);
   const [existingProfiles, setExistingProfiles] = useState<ExistingProfile[]>([]);
+
+  // Current hospital. An account can exist (and be registered at other hospitals)
+  // without having a patient profile here — that's the "exists, not registered
+  // here" case the register flow handles specially.
+  const currentTenantId = useAuthStore((s) => s.user?.tenantId);
+  const registeredHere = !!matchedUser?.patients?.some((p) => p.tenantId === currentTenantId);
   const [profilesLoading, setProfilesLoading] = useState(false);
 
   // Appointment state
@@ -282,13 +310,7 @@ export function FrontDeskRegisterDialog({
   );
 
   // Show all slots but mark past/booked status
-  const allSlots = slotsData?.slots ?? [];
-  const currentTime = getCurrentISTTime();
-  const isTodaySelected = isToday(appointmentDate);
-  const slots = allSlots.map((slot) => ({
-    ...slot,
-    isPast: isTodaySelected && slot.startTime < currentTime,
-  }));
+  const slots = withPastFlag(slotsData?.slots ?? [], appointmentDate, getCurrentISTDate(), getCurrentISTTime());
   const selectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
 
   // Patient form
@@ -341,6 +363,8 @@ export function FrontDeskRegisterDialog({
       setPaymentReference('');
       setIsSubmitting(false);
       setIsTemporary(false);
+      setEmergencyOpen(false);
+      setEmergencyDetails(null);
       setMatchedUser(null);
       setPhoneLookupLoading(false);
       setExistingProfiles([]);
@@ -348,14 +372,23 @@ export function FrontDeskRegisterDialog({
     }
   }, [open, resetPatientForm, initialMode]);
 
-  // Phone → account-holder lookup. Strip formatting so the number matches
-  // however it was typed, then look up whoever owns it (debounced while typing).
-  //
-  // Runs for temporary patients too. The number on an emergency form is usually
-  // the attender's — the relative who brought the patient in — and skipping the
-  // lookup here is why registering under an existing attender posted no linkage
-  // to their account. Skipped only for the walk-in "existing patient" path,
-  // where the patient has already been chosen.
+  const handleClick=()=>{
+    if (!registeredHere) {
+      setPatientValue('relationship', 'self');
+      setPatientValue('firstName', matchedUser?.firstName ?? '');
+      if (matchedUser?.lastName) setPatientValue('lastName', matchedUser?.lastName);
+      const profile = matchedUser?.patients?.[0];
+      if (profile) {
+        if (profile.dateOfBirth) setPatientValue('dateOfBirth', profile.dateOfBirth.slice(0, 10));
+        if (profile.gender) setPatientValue('gender', profile.gender as 'male' | 'female' | 'other');
+        const addr = [profile.addressLine1, profile.addressLine2].filter(Boolean).join(', ');
+        if (addr) setPatientValue('address', addr);
+      }
+    } else if (!watchPatient('relationship') || watchPatient('relationship') === 'self') {
+      setPatientValue('relationship', 'child');
+    }
+  }
+
   useEffect(() => {
     if (mode !== 'new') {
       setMatchedUser(null);
@@ -366,6 +399,9 @@ export function FrontDeskRegisterDialog({
     if (digits.length < 7) {
       setMatchedUser(null);
       setPhoneLookupLoading(false);
+      // Phone fully cleared → wipe the form (including any details fetched from a
+      // matched account) so the next entry starts clean.
+      if (normalized === '') resetPatientForm();
       return;
     }
     let cancelled = false;
@@ -386,18 +422,13 @@ export function FrontDeskRegisterDialog({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [phoneValue, mode]);
+  }, [phoneValue, mode, resetPatientForm]);
 
-  // When a number resolves to an existing account holder, default the
-  // relationship to "child" (the common case — a dependent registered under an
-  // earner's number) and load the profiles already under that account.
+
   useEffect(() => {
     if (!matchedUser) {
       setExistingProfiles([]);
       return;
-    }
-    if (!watchPatient('relationship') || watchPatient('relationship') === 'self') {
-      setPatientValue('relationship', 'child');
     }
     let cancelled = false;
     (async () => {
@@ -412,8 +443,7 @@ export function FrontDeskRegisterDialog({
       }
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchedUser]);
+  }, [matchedUser, registeredHere]);
 
   // Clear slot when doctor or date changes
   useEffect(() => {
@@ -462,6 +492,11 @@ export function FrontDeskRegisterDialog({
       if (data.city) payload.city = data.city;
       if (data.state) payload.state = data.state;
       if (data.zipCode) payload.zipCode = data.zipCode;
+      if (data.idProofType) payload.idProofType = data.idProofType;
+      if (data.idProofNumber) payload.idProofNumber = data.idProofNumber;
+      if (data.abhaNumber) payload.abhaNumber = data.abhaNumber;
+      if(data.consentTreatment)payload.consentTreatment=data.consentTreatment;
+      if(data.consentDataSharing)payload.consentDataSharing=data.consentDataSharing
       // If the number already belongs to an account holder, add this patient
       // under them with the chosen relationship. Otherwise the backend creates
       // a new account holder from the phone number automatically.
@@ -496,12 +531,10 @@ export function FrontDeskRegisterDialog({
     }
   };
 
-  // Quick "Save as Temporary" — create a provisional (TEMP-) patient from whatever
-  // has been entered so far, without booking an appointment. It can be registered
-  // in place or connected to an existing record later from the Patients page.
   const [savingTemp, setSavingTemp] = useState(false);
   const handleSaveAsTemporary = async () => {
     const v = watchPatient();
+    if (!emergencyDetails) { setEmergencyOpen(true); return; }
     try {
       setSavingTemp(true);
       const resp = await apiPost<Patient>('/patients/temporary', {
@@ -515,9 +548,7 @@ export function FrontDeskRegisterDialog({
         city: v.city?.trim() || undefined,
         state: v.state?.trim() || undefined,
         zipCode: v.zipCode?.trim() || undefined,
-        // The attender this record belongs under. Sent only when the number
-        // resolved to a real account — the server never mints one for a
-        // temporary patient.
+        emergency:emergencyDetails ?? undefined,
         userId: matchedUser?.id ?? undefined,
         relationship: matchedUser ? (v.relationship || 'other') : undefined,
       });
@@ -572,6 +603,11 @@ export function FrontDeskRegisterDialog({
         if (patientData.city) payload.city = patientData.city;
         if (patientData.state) payload.state = patientData.state;
         if (patientData.zipCode) payload.zipCode = patientData.zipCode;
+        if (patientData.idProofType) payload.idProofType = patientData.idProofType;
+        if (patientData.idProofNumber) payload.idProofNumber = patientData.idProofNumber;
+        if (patientData.abhaNumber) payload.abhaNumber = patientData.abhaNumber;
+        if(patientData.consentTreatment)payload.consentTreatment=patientData.consentTreatment;
+        if(patientData.consentDataSharing)payload.consentDataSharing=patientData.consentDataSharing
 
         // If the number belongs to an existing account holder, link this
         // patient under them; otherwise the backend auto-creates the account.
@@ -651,10 +687,10 @@ export function FrontDeskRegisterDialog({
       } catch (billErr: unknown) {
         // Surfaced, not swallowed — the appointment exists, but the desk must
         // know the money was not taken so they can collect it from the queue.
+        const why = getApiErrorMessage(billErr, '');
         toast.error(
-          billErr instanceof Error && billErr.message
-            ? billErr.message
-            : 'Appointment booked, but the bill could not be raised — collect payment from the queue.',
+          `Appointment booked, but the bill could not be raised${why ? `: ${why}` : ' — collect payment from the queue.'}`,
+          { duration: 12000 },
         );
       }
 
@@ -666,11 +702,17 @@ export function FrontDeskRegisterDialog({
       const tokenPart = tokenNumber ? ` — Token #${tokenNumber}` : '';
       if (checkout?.paymentId) {
         toast.success(
-          `Booked${tokenPart} · ₹${checkout.amountPaid.toLocaleString('en-IN')} collected · Receipt ${checkout.receiptNumber ?? '—'}`,
+          `Booked${tokenPart} · ${rupees(checkout.amountPaid)} collected · Receipt ${checkout.receiptNumber ?? '—'}`,
         );
+      } else if (checkout && checkout.totalAmount <= 0) {
+        // Nothing owed (e.g. a waived follow-up) — say so, not "₹0 payable".
+        const why = checkout.isFreeFollowUp
+          ? `${WAIVED_LABEL}${checkout.feeLabel ? ` — ${checkout.feeLabel}` : ''}`
+          : 'nothing to collect';
+        toast.success(`Booked${tokenPart} · Bill ${checkout.billNumber} · ${rupees(0)} · ${why}`);
       } else if (checkout) {
         toast.success(
-          `Booked${tokenPart} · Bill ${checkout.billNumber} raised · ₹${checkout.balanceDue.toLocaleString('en-IN')} payable at the counter`,
+          `Booked${tokenPart} · Bill ${checkout.billNumber} raised · ${rupees(checkout.balanceDue)} payable at the counter`,
         );
       } else {
         toast.success(`Appointment booked${tokenPart}`);
@@ -690,12 +732,33 @@ export function FrontDeskRegisterDialog({
   };
 
   const hasDoctorAndDate = !!selectedDoctorId && !!appointmentDate;
-  const consultationFee = Number(selectedDoctor?.consultationFee ?? 0);
-  const hasConsultationFee = consultationFee > 0;
+  const listFee = Number(selectedDoctor?.consultationFee ?? 0);
+
+  // Gap 331: the payment step showed the doctor's list fee ("Collect ₹500 &
+  // Book") for a follow-up that billing then waived to ₹0. Ask the server what
+  // the bill will carry — the same rules the bill is raised with.
+  // The follow-up days are counted to the day of the visit, so the date is part
+  // of the question (gap 019).
+  const { data: preview, isLoading: previewLoading } = useBookingChargePreview({
+    doctorId: selectedDoctorId,
+    patientId: selectedPatient?.id,
+    type: appointmentType,
+    date: appointmentDate,
+    enabled: step === 2,
+  });
+  // Without the preview the amount is not known — a follow-up may be free or
+  // chargeable — so none is promised; the bill the server raises decides.
+  const consultationFee = preview?.consultationFee ?? null;
+  const amountDue = preview?.total ?? null;
+  const isWaived = consultationFee !== null && isWaivedFollowUp(consultationFee, preview?.followUp);
+  const feeNote =
+    consultationFee === null ? null : (followUpNote(consultationFee, preview?.followUp) ?? ruleHint(preview?.followUp));
+  const hasConsultationFee = listFee > 0 || (consultationFee ?? 0) > 0;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95">
+      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
@@ -897,7 +960,14 @@ export function FrontDeskRegisterDialog({
                   <input
                     type="checkbox"
                     checked={isTemporary}
-                    onChange={(e) => setIsTemporary(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsTemporary(checked);
+                      // Ticking Temporary opens the emergency-intake modal;
+                      // unticking discards whatever was captured.
+                      if (checked) setEmergencyOpen(true);
+                      else setEmergencyDetails(null);
+                    }}
                     className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
                   />
                   <div>
@@ -946,31 +1016,50 @@ export function FrontDeskRegisterDialog({
                                 {[matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(' ')}
                               </p>
                               <p className="text-[11px] text-on-surface-variant">
-                                The new patient will be added under this account
+                                {registeredHere
+                                  ? 'The new patient will be added under this account'
+                                  : 'Account exists but is not registered at this hospital yet'}
                                 {matchedUser.phone ? ` · ${matchedUser.phone}` : ''}
                               </p>
                             </div>
+                            {!registeredHere && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="shrink-0 gap-1.5"
+                                onClick={handleClick}
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Fetch Details
+                              </Button>
+                            )}
                           </div>
 
-                          {/* Relationship of the new patient to the account holder */}
-                          <div className="space-y-1.5">
-                            <Label className="text-xs">Relationship to account holder *</Label>
-                            <Select
-                              value={relationshipValue}
-                              onValueChange={(v: string | null) => {
-                                if (v) setPatientValue('relationship', v as PatientFormData['relationship']);
-                              }}
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue placeholder="Select relationship" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {RELATIONSHIPS.filter((r) => r.value !== 'self').map((r) => (
-                                  <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
+                          {/* Relationship selector only applies when adding a NEW
+                              family member to an account already active here. When
+                              the account holder isn't registered here, we register
+                              them as self (prefilled), so no relationship is asked. */}
+                          {registeredHere && (
+                            <div className="space-y-1.5">
+                              <Label className="text-xs">Relationship to account holder *</Label>
+                              <Select
+                                value={relationshipValue}
+                                onValueChange={(v: string | null) => {
+                                  if (v) setPatientValue('relationship', v as PatientFormData['relationship']);
+                                }}
+                              >
+                                <SelectTrigger className="w-full">
+                                  <SelectValue placeholder="Select relationship" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {RELATIONSHIPS.filter((r) => r.value !== 'self').map((r) => (
+                                    <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          )}
 
                           {/* Family members already under this account */}
                           {profilesLoading ? (
@@ -1054,8 +1143,18 @@ export function FrontDeskRegisterDialog({
                       )}
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="fd-dob">Date of Birth</Label>
-                      <Input id="fd-dob" type="date" {...register('dateOfBirth')} />
+                      <Label htmlFor="fd-dob">
+                        Date of Birth
+                        {watchPatient('dateOfBirth') && formatAge(watchPatient('dateOfBirth')) !== '—' && (
+                          <span className="ml-1.5 font-normal text-muted-foreground">
+                            ({formatAge(watchPatient('dateOfBirth'))})
+                          </span>
+                        )}
+                      </Label>
+                      <Input id="fd-dob" type="date" max={getCurrentISTDate()} {...register('dateOfBirth')} />
+                      {patientErrors.dateOfBirth && (
+                        <p className="text-xs text-destructive">{patientErrors.dateOfBirth.message}</p>
+                      )}
                     </div>
                   </div>
 
@@ -1080,6 +1179,55 @@ export function FrontDeskRegisterDialog({
                   </div>
                 </div>
 
+                <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    ID Proof & ABHA (Optional)
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      {...register('idProofType')}
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                    >
+                      <option value="">ID Proof Type</option>
+                      <option value="aadhaar">Aadhaar</option>
+                      <option value="pan">PAN</option>
+                    </select>
+                    <Input placeholder="ID Proof Number" {...register('idProofNumber')} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Input placeholder="ABHA Number" {...register('abhaNumber')} />
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Consent
+                  </p>
+                  <div className='flex gap-4'>
+                    <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...register('consentTreatment')} />
+                    <span>
+                      Patient agrees to the{' '}
+                      <a href="#" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                        treatment policy
+                      </a>
+                      .
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...register('consentDataSharing')} />
+                    <span>
+                      Patient agrees to{' '}
+                      <a href="#" target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                        ABHA data sharing
+                      </a>
+                      .
+                    </span>
+                  </label>
+                  </div>
+                  
+                </div>
+
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {isTemporary ? (
                     <Button
@@ -1089,7 +1237,7 @@ export function FrontDeskRegisterDialog({
                       disabled={savingTemp}
                     >
                       {savingTemp ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clock className="h-4 w-4" />}
-                      Create Temporary Patient
+                      Admit Patient
                     </Button>
                   ) : (
                     <Button type="submit" className="gap-2" disabled={isSubmitting}>
@@ -1338,12 +1486,50 @@ export function FrontDeskRegisterDialog({
                   <p className="font-semibold">{selectedSlot?.start} - {selectedSlot?.end}</p>
                 </div>
               </div>
-              {selectedDoctor?.consultationFee != null && selectedDoctor.consultationFee > 0 && (
-                <div className="flex items-center justify-between border-t border-surface-container pt-3">
-                  <p className="font-label text-sm text-on-surface-variant">Consultation Fee</p>
-                  <p className="font-headline text-xl font-bold text-primary">
-                    Rs.{selectedDoctor.consultationFee}
-                  </p>
+              {(hasConsultationFee || (preview?.registration.applies ?? false)) && (
+                <div className="space-y-1.5 border-t border-surface-container pt-3">
+                  <div className="flex items-center justify-between">
+                    <p className="font-label text-sm text-on-surface-variant">Consultation Fee</p>
+                    {consultationFee === null ? (
+                      <p className="font-label text-sm">—</p>
+                    ) : isWaived ? (
+                      <p className="font-label text-sm font-bold text-emerald-700">
+                        {listFee > 0 && (
+                          <span className="mr-2 font-normal text-on-surface-variant line-through">
+                            {rupees(listFee)}
+                          </span>
+                        )}
+                        {consultationFeeText(0, preview?.followUp)}
+                      </p>
+                    ) : (
+                      <p className="font-label text-sm font-bold">{rupees(consultationFee)}</p>
+                    )}
+                  </div>
+                  {feeNote && (
+                    <p className="font-label text-[11px] text-on-surface-variant">{feeNote}</p>
+                  )}
+                  {preview?.registration.applies && (
+                    <div className="flex items-center justify-between">
+                      <p className="font-label text-sm text-on-surface-variant">{preview.registration.label}</p>
+                      <p className="font-label text-sm font-bold">
+                        {rupees(preview.registration.totalAmount)}
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <p className="font-label text-sm font-semibold text-on-surface-variant">Total</p>
+                    <p className="font-headline text-xl font-bold text-primary">
+                      {amountDue !== null ? (
+                        rupees(amountDue)
+                      ) : previewLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <span className="font-label text-sm font-normal text-on-surface-variant">
+                          Shown on the bill
+                        </span>
+                      )}
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
@@ -1446,7 +1632,7 @@ export function FrontDeskRegisterDialog({
               )}
             </div>
 
-            {!hasConsultationFee && (
+            {!hasConsultationFee && !isWaived && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 font-label text-[11px] text-amber-800">
                 No consultation fee is set on this doctor&apos;s profile, so the bill
                 will be raised at ₹0. Set the fee under Doctor Profile to charge for
@@ -1462,7 +1648,7 @@ export function FrontDeskRegisterDialog({
               </Button>
               <Button
                 onClick={handleFinalSubmit}
-                disabled={isSubmitting}
+                disabled={isSubmitting || previewLoading}
                 className="gap-2 bg-primary text-white font-bold px-8"
               >
                 {isSubmitting ? (
@@ -1473,8 +1659,8 @@ export function FrontDeskRegisterDialog({
                 ) : (
                   <>
                     <CheckCircle2 className="h-4 w-4" />
-                    {collectNow && consultationFee > 0
-                      ? `Collect ₹${consultationFee.toLocaleString('en-IN')} & Book`
+                    {collectNow && amountDue !== null && amountDue > 0
+                      ? `Collect ${rupees(amountDue)} & Book`
                       : 'Confirm & Book'}
                   </>
                 )}
@@ -1484,6 +1670,13 @@ export function FrontDeskRegisterDialog({
         )}
       </DialogContent>
     </Dialog>
+
+    <EmergencyIntakeDialog
+      open={emergencyOpen}
+      setOpen={setEmergencyOpen}
+      onSave={(details) => setEmergencyDetails(details)}
+    />
+    </>
   );
 }
 

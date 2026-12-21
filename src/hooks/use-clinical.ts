@@ -148,7 +148,11 @@ interface VisitParams {
   limit?: number;
   search?: string;
   status?: string;
+  /** Ignored by the server — use fromDate / toDate. */
   date?: string;
+  fromDate?: string;
+  toDate?: string;
+  visitType?: 'op' | 'ip';
   doctorId?: string;
   sortOrder?: 'asc' | 'desc';
 }
@@ -226,6 +230,24 @@ export function useSetNurseChiefComplaint() {
     mutationFn: async ({ visitId, text }: { visitId: string; text: string }) => {
       const res = await apiPut<Visit>(`/clinical/visits/${visitId}`, {
         nurseChiefComplaint: text,
+      });
+      return res.data;
+    },
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: clinicalKeys.visits.detail(v.visitId) });
+      queryClient.invalidateQueries({ queryKey: clinicalKeys.visits.all });
+    },
+  });
+}
+
+// Doctor's chief complaint — saved incrementally (on blur) to the visit,
+// separate from the nurse's intake version above.
+export function useSetChiefComplaint() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ visitId, text }: { visitId: string; text: string }) => {
+      const res = await apiPut<Visit>(`/clinical/visits/${visitId}`, {
+        chiefComplaint: text,
       });
       return res.data;
     },
@@ -364,7 +386,9 @@ export function useCreateVisit() {
     mutationFn: async (data: {
       patientId: string;
       doctorId?: string;
+      appointmentId?: string;
       visitType?: string;
+      visitDate?: string;
       chiefComplaint?: string;
       notes?: string;
     }) => {

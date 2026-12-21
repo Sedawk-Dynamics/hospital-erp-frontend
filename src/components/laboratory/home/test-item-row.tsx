@@ -35,10 +35,13 @@ import {
   useCompleteLabOrderItem,
   useEnterResults,
   useVerifyResults,
+  useUpdateLabTest,
   type LabOrder
 } from '@/hooks/use-lab';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
+import { LabParameterBuilder } from '@/components/laboratory/lab-parameter-builder';
+import type { LabParameterSpec } from '@/hooks/use-lab-templates';
 import {
   useUploadLabAttachment,
   useDeleteLabAttachment,
@@ -89,6 +92,7 @@ export function TestItemRow({
   const complete = useCompleteLabOrderItem();
   const enterResults = useEnterResults();
   const verifyResult = useVerifyResults();
+  const update = useUpdateLabTest();
   const fileRef = useRef<HTMLInputElement>(null);
   const [fixOpen, setFixOpen] = useState(false);
   const [fixReason, setFixReason] = useState<string>('');
@@ -170,9 +174,36 @@ export function TestItemRow({
 
   const [rows, setRows] = useState<Row[]>(initialRows);
 
-  // Re-sync local rows when the schema arrives async (catalog included on
-  // first GET but parameters might land later if backend trims) OR when the
-  // item identity changes.
+  // Step 2: toggle the parameter builder, plus the list it edits.
+  const [showParamBuilder, setShowParamBuilder] = useState(false);
+  const [defParams, setDefParams] = useState<LabParameterSpec[]>([]);
+
+  useEffect(() => {
+  setDefParams(
+    ((schemaParams as unknown[]) ?? []).map((p, i) => {
+      const src = p as Record<string, unknown>;
+      return {
+        id: (src.id as string) ?? `p_${i}`,
+        name: (src.name as string) ?? '',
+        code: (src.code as string | null) ?? null,
+        loincCode: (src.loincCode as string | null) ?? null,
+        loincDisplayName: (src.loincDisplayName as string | null) ?? null,
+        unit: (src.unit as string | null) ?? null,
+        unitGroupCode: (src.unitGroupCode as string | null) ?? null,
+        refLow: (src.refLow as number | null) ?? null,
+        refHigh: (src.refHigh as number | null) ?? null,
+        refRangeText: (src.refRangeText as string | null) ?? null,
+        decimals: (src.decimals as number | null) ?? 2,
+        group: (src.group as string | null) ?? null,
+        inputType: (src.inputType as LabParameterSpec['inputType']) ?? 'number',
+        options: (src.options as LabParameterSpec['options']) ?? null,
+        notes: (src.notes as string | null) ?? null,
+      };
+    }),
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [item.id, schemaParams ? schemaParams.length : 0]);
+
   useEffect(() => {
     setRows(initialRows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -300,6 +331,16 @@ export function TestItemRow({
   const removeRow = (idx: number) =>
     setRows((rs) => (rs.length === 1 ? [blankRow()] : rs.filter((_, i) => i !== idx)));
 
+
+  const handleSave = async () => {
+    try {
+      await update.mutateAsync({ id: item.test.id, parameters: defParams });
+      toast.success('Test parameters saved');
+      setShowParamBuilder(false);
+    } catch (e: unknown) {
+      toast.error(getApiErrorMessage(e) ?? 'Failed to save parameters');
+    }
+  };
   return (
     <div className="px-3 py-3 text-sm space-y-2">
       {/* Header */}
@@ -601,6 +642,29 @@ export function TestItemRow({
               Use <span className="font-medium">Submit for Approval</span> below once results are entered;
               a lab supervisor must approve before the patient sees anything.
             </p>
+
+            {/* Add a new parameter to this test's catalog definition. */}
+            <div className="mt-2 border-t pt-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1 text-xs"
+                onClick={() => setShowParamBuilder((v) => !v)}
+              >
+                <Plus className="size-3" />
+                {showParamBuilder ? 'Hide test parameters' : 'Manage test parameters'}
+              </Button>
+              {showParamBuilder && (
+                <div className="mt-2">
+                  <LabParameterBuilder value={defParams} onChange={setDefParams} />
+                  <div className="mt-2 flex items-center justify-end">
+                    <Button onClick={handleSave} size="sm" className="gap-1" disabled={update.isPending}>
+                      {update.isPending ? 'Saving…' : 'Save parameters'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           </TabsContent>
         </Tabs>
       )}

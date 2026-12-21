@@ -31,10 +31,6 @@ export function DiagnosisNameField({
     form.setValue(`diagnoses.${index}.snomedCode`, concept.conceptId, { shouldDirty: true });
     setOpen(false);
 
-    // Resolve the ICD code(s) for this concept via the SNOMED→ICD cross-map.
-    // The clinician never picks ICD by hand — it is derived from the selection.
-    // Best-effort: a map failure must not block charting, so the free text +
-    // SNOMED code are already saved above.
     try {
       const map = await fetchSnomedMap(concept.conceptId);
       form.setValue(`diagnoses.${index}.icdCode`, map.icdCodes[0] ?? '', { shouldDirty: true });
@@ -115,8 +111,9 @@ export function DiagnosisNameField({
                   choose(concept);
                 }}
               >
-                {/* SNOMED code is intentionally NOT shown — it is a backend-only
-                    concept, hidden from clinical UI per the coding standard. */}
+                <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                  {concept.conceptId}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{concept.term}</span>
                 </span>

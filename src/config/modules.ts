@@ -41,6 +41,7 @@ import {
   ShieldOff,
   MessageSquare,
   type LucideIcon,
+  Calculator,
 } from 'lucide-react';
 import type { ModuleKey } from '@/stores/module-store';
 
@@ -81,6 +82,8 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       // The accounts/GST team owns these; the endpoints are gated on
       // billing:approve, which is why the entry is not shown to a doctor.
       { label: 'GST Reports', href: '/hospital/gst-reports', icon: FileSpreadsheet, restrictTo: ['admin', 'super_admin', 'billing_admin', 'insurance_staff', 'front_desk'] },
+      // #262: Finance has no inventory module, so it gets the same screen here.
+      { label: 'Retired GST rates', href: '/hospital/retired-gst', icon: Percent, restrictTo: ['billing_admin'] },
       { label: 'Settings', href: '/hospital/settings', icon: Settings },
       { label: 'PDF Builder', href: '/hospital/pdf-builder', icon: FileText, restrictTo: ['admin', 'super_admin'] },
       { label: 'Dashboard', href: '/hospital/dashboard', icon: LayoutDashboard },
@@ -178,8 +181,9 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
     baseRoute: '/counsellor',
     sidebarItems: [
       { label: 'Home', href: '/counsellor', icon: Home },
-      { label: 'Reports', href: '/counsellor/reports', icon: BarChart3 },
-      { label: 'Settings', href: '/counsellor/settings', icon: Settings },
+      // Reports and Settings are hidden until those pages are built — the links
+      // returned 404 (gap items 178, 179). next.config.ts redirects old
+      // bookmarks to /counsellor.
     ],
   },
 
@@ -202,6 +206,7 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       // missing. This is its entry point.
       { label: 'OT Kits', href: '/doctor/ot-kits', icon: Package },
       { label: 'CDSS Alerts', href: '/doctor/cdss', icon: Activity },
+      { label: 'Calculators', href: '/doctor/calculators', icon: Calculator },
       { label: 'AI Assistant', href: '/doctor/ai-assistant', icon: Sparkles },
       { label: 'Settings', href: '/doctor/settings', icon: Settings },
     ],
@@ -263,6 +268,8 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       // the Controlled-Drug Register, which is the inspector's view.
       { label: 'Drug Orders', href: '/inventory/drug-purchase-orders', icon: ShoppingCart },
       { label: 'Drug GST', href: '/inventory/drug-gst', icon: FileText },
+      // #262: medicines on a GST rate that is no longer legal, and the rate-list import.
+      { label: 'Retired GST rates', href: '/inventory/retired-gst', icon: Percent, restrictTo: ['admin', 'super_admin', 'pharmacy_admin', 'inventory_manager'] },
       { label: 'Reports', href: '/inventory/reports', icon: BarChart3 },
       { label: 'Audit Logs', href: '/inventory/audit-logs', icon: FileCheck },
       { label: 'Settings', href: '/inventory/settings', icon: Settings },

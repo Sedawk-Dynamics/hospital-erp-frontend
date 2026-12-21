@@ -17,10 +17,12 @@
 //                           since clone-* endpoints require admin.
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Search, Plus, Pencil, Trash2, Beaker, RefreshCw,
-  CopyPlus, Download, Loader2, CheckCircle2, Eye, Ruler,
+  CopyPlus, Download, Loader2, CheckCircle2, Eye, Ruler, AlertTriangle, ShieldCheck, FileUp, Replace,
 } from 'lucide-react';
+import { apiGet } from '@/lib/api';
 import { LabUnitsManager } from '@/components/laboratory/lab-units-manager';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
@@ -30,8 +32,13 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
+import { formatINR } from '@/lib/money';
 import { toast } from 'sonner';
+import { apiErrorCode, useRangeStatus, type RangeFilter } from '@/hooks/use-lab-catalog';
+import { RangeApprovalSection } from '@/components/laboratory/catalog/range-approval';
+import { CatalogReviewSection, PriceReasonDialog, RetireDialog } from '@/components/laboratory/catalog/catalog-review';
+import { CatalogImportSection } from '@/components/laboratory/catalog/catalog-import';
 import {
   useLabTests,
   useCreateLabTest,
@@ -39,7 +46,7 @@ import {
   useUpdateLabTestPrice,
   useDeleteLabTest,
 } from '@/hooks/use-lab';
-import type { LabTestCatalog, LabTestParameter } from '@/hooks/use-lab';
+import type { LabTestCatalog, LabTestParameter, PriceConfirmation } from '@/hooks/use-lab';
 import {
   useLabTemplates,
   useCloneOneLabTemplate,
@@ -60,6 +67,9 @@ import {
   LabReportPreviewDialog,
   type LabReportPreviewSource,
 } from '@/components/laboratory/lab-report-preview';
+import { useLoincLabTests } from '@/hooks/use-loinc';
+import { useDebounce } from '@/hooks/use-debounce';
+import test from 'node:test';
 
 export default function LabSettingsPage() {
   return (
@@ -70,6 +80,7 @@ export default function LabSettingsPage() {
 }
 
 function LabSettingsPageInner() {
+  const { canEditCatalog } = useLabRole();
   return (
     <div className="space-y-4 animate-fade-in-up">
       <div className="flex items-center justify-between">
@@ -86,6 +97,20 @@ function LabSettingsPageInner() {
             <CopyPlus className="mr-1.5 h-4 w-4" />
             Import Templates
           </TabsTrigger>
+          <TabsTrigger value="ranges">
+            <ShieldCheck className="mr-1.5 h-4 w-4" />
+            Reference Ranges
+          </TabsTrigger>
+          <TabsTrigger value="review">
+            <AlertTriangle className="mr-1.5 h-4 w-4" />
+            Price &amp; Duplicates
+          </TabsTrigger>
+          {canEditCatalog && (
+            <TabsTrigger value="import">
+              <FileUp className="mr-1.5 h-4 w-4" />
+              Import File
+            </TabsTrigger>
+          )}
           <TabsTrigger value="units">
             <Ruler className="mr-1.5 h-4 w-4" />
             Units
@@ -98,6 +123,17 @@ function LabSettingsPageInner() {
         <TabsContent value="templates" className="pt-4">
           <TemplatesImportSection />
         </TabsContent>
+        <TabsContent value="ranges" className="pt-4">
+          <RangeApprovalSection />
+        </TabsContent>
+        <TabsContent value="review" className="pt-4">
+          <CatalogReviewSection />
+        </TabsContent>
+        {canEditCatalog && (
+          <TabsContent value="import" className="pt-4">
+            <CatalogImportSection />
+          </TabsContent>
+        )}
         <TabsContent value="units" className="pt-4">
           <LabUnitsManager />
         </TabsContent>
@@ -110,6 +146,51 @@ function LabSettingsPageInner() {
 // Test Catalog Section
 // ============================================================
 
+interface CatalogIssue {
+  kind: 'placeholder_text' | 'duplicate_name' | 'price_above_panel';
+  testIds: string[];
+  testNames: string[];
+  field?: string;
+  message: string;
+}
+
+const ISSUE_LABEL: Record<CatalogIssue['kind'], string> = {
+  placeholder_text: 'Placeholder text',
+  duplicate_name: 'Possible duplicate',
+  price_above_panel: 'Price check',
+};
+
+// Gap 369: review flags for the Lab Admin — placeholder text, near-duplicate
+// names, an analyte priced above a panel that includes it. Read-only: the
+// lab owner decides what to change.
+function CatalogReviewFlags() {
+  const { data } = useQuery({
+    queryKey: ['lab', 'tests', 'quality-flags'],
+    queryFn: async () => (await apiGet<CatalogIssue[]>('/lab/tests/quality-flags')).data ?? [],
+  });
+  const [open, setOpen] = useState(false);
+  if (!data || data.length === 0) return null;
+  return (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+      <button type="button" className="flex w-full items-center gap-2 text-left font-semibold" onClick={() => setOpen((o) => !o)}>
+        <AlertTriangle className="h-4 w-4" />
+        {data.length} catalogue item(s) need review
+        <span className="ml-auto font-normal underline">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1">
+          {data.map((i, idx) => (
+            <li key={`${i.kind}-${i.testIds.join('-')}-${i.field ?? ''}-${idx}`}>
+              <Badge variant="outline" className="mr-2 border-amber-400 text-[10px]">{ISSUE_LABEL[i.kind]}</Badge>
+              {i.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function TestCatalogSection() {
   const { canEditCatalog } = useLabRole();
   const [search, setSearch] = useState('');
@@ -117,15 +198,23 @@ function TestCatalogSection() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editingTest, setEditingTest] = useState<LabTestCatalog | null>(null);
   const [previewTest, setPreviewTest] = useState<LabTestCatalog | null>(null);
+  const [retiring, setRetiring] = useState<LabTestCatalog | null>(null);
+  const [rangeStatus, setRangeStatus] = useState<RangeFilter>('all');
+  const [priceReview, setPriceReview] = useState(false);
+  const ranges = useRangeStatus();
+  const rangeByTest = new Map((ranges.data?.tests ?? []).map((t) => [t.testId, t]));
 
   const { data, isLoading, refetch } = useLabTests({
     search: search || undefined,
     page,
     limit: 20,
-  });
+    ...(rangeStatus !== 'all' ? { rangeStatus } : {}),
+    ...(priceReview ? { priceReview: true } : {}),
+  } as Parameters<typeof useLabTests>[0]);
   const deleteTest = useDeleteLabTest();
 
   const tests = data?.data ?? [];
+  console.log(tests)
   const meta = data?.meta;
 
   const handleDelete = async (id: string, name: string) => {
@@ -165,6 +254,34 @@ function TestCatalogSection() {
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {([
+          ['all', 'All tests'],
+          ['not_signed_off', `Ranges not signed off (${ranges.data?.totals.testsNotSignedOff ?? 0})`],
+          ['pending', 'Ranges awaiting approval'],
+        ] as [RangeFilter, string][]).map(([value, label]) => (
+          <Button
+            key={value}
+            size="sm"
+            className="h-7 text-xs"
+            variant={rangeStatus === value ? 'default' : 'outline'}
+            onClick={() => { setRangeStatus(value); setPage(1); }}
+          >
+            {label}
+          </Button>
+        ))}
+        <Button
+          size="sm"
+          className="h-7 text-xs"
+          variant={priceReview ? 'default' : 'outline'}
+          onClick={() => { setPriceReview((v) => !v); setPage(1); }}
+        >
+          Needs price review
+        </Button>
+      </div>
+
+      {canEditCatalog && <CatalogReviewFlags />}
+
       {!canEditCatalog && (
         <p className="text-[11px] text-muted-foreground italic">
           You can update price and turnaround time. Editing the parameter list or other catalog fields is reserved for hospital admins.
@@ -177,6 +294,7 @@ function TestCatalogSection() {
             <thead>
               <tr className="border-b border-surface-container">
                 <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Test Name</th>
+                <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Loinc Code</th>
                 <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Code</th>
                 <th className="px-4 pb-4 pt-5 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Parameters</th>
                 <th className="px-4 pb-4 pt-5 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Sample</th>
@@ -211,7 +329,7 @@ function TestCatalogSection() {
                     <td className="px-4 py-3">
                       <div className="font-medium">{test.testName ?? test.name}</div>
                       <div className="flex gap-1 mt-0.5">
-                        {test.templateId && (
+                        {(test.templateId  || test.loincMasterId ) && (
                           <Badge className="bg-primary/10 text-primary text-[9px]">From platform template</Badge>
                         )}
                         {test.isCustom && !test.templateId && (
@@ -222,9 +340,20 @@ function TestCatalogSection() {
                             +{test.aliases!.length} alias{test.aliases!.length === 1 ? '' : 'es'}
                           </Badge>
                         )}
+                        {(rangeByTest.get(test.id)?.notSignedOff ?? 0) > 0 && (
+                          <Badge className="bg-amber-100 text-amber-900 text-[9px]">
+                            Not signed off ({rangeByTest.get(test.id)!.notSignedOff})
+                          </Badge>
+                        )}
+                        {(rangeByTest.get(test.id)?.pending ?? 0) > 0 && (
+                          <Badge className="bg-sky-100 text-sky-900 text-[9px]">
+                            {rangeByTest.get(test.id)!.pending} range{rangeByTest.get(test.id)!.pending === 1 ? '' : 's'} pending
+                          </Badge>
+                        )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{test.testCode ?? test.code ?? '-'}</td>
+<td className="px-4 py-3 font-mono text-xs text-muted-foreground">{test.loincCode ?? '—'}</td>                   
+ <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{test.testCode ?? test.code ?? '-'}</td>
                     <td className="px-4 py-3 text-right">
                       {(test.parameters?.length ?? 0) > 0 ? (
                         <Badge className="bg-cyan-100 text-cyan-800">
@@ -237,9 +366,7 @@ function TestCatalogSection() {
                     <td className="px-4 py-3 text-muted-foreground">{test.sampleType || '-'}</td>
                     <td className="px-4 py-3 text-right text-muted-foreground">{test.turnaroundHours ? `${test.turnaroundHours}h` : '-'}</td>
                     <td className="px-4 py-3 text-right font-medium">
-                      {test.price != null
-                        ? Number(test.price).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })
-                        : '-'}
+                      {test.price != null ? formatINR(test.price) : '-'}
                     </td>
                     <td className="px-4 py-3">
                       <span className={cn(
@@ -278,6 +405,16 @@ function TestCatalogSection() {
                             />
                           )}
                         </Dialog>
+                        {test.isActive && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setRetiring(test)}
+                            title="Retire as a duplicate of another test"
+                          >
+                            <Replace className="h-4 w-4" />
+                          </Button>
+                        )}
                         {canEditCatalog && (
                           <Button
                             variant="ghost"
@@ -307,6 +444,14 @@ function TestCatalogSection() {
           </div>
         )}
       </div>
+
+      {retiring && (
+        <RetireDialog
+          retireId={retiring.id}
+          retireName={retiring.testName ?? 'Test'}
+          onClose={() => setRetiring(null)}
+        />
+      )}
 
       <LabReportPreviewDialog
         open={!!previewTest}
@@ -372,6 +517,7 @@ function TestFormDialog({
     ),
   );
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [priceQuestion, setPriceQuestion] = useState<string | null>(null);
 
   const createTest = useCreateLabTest();
   const updateTest = useUpdateLabTest();
@@ -379,6 +525,13 @@ function TestFormDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    await save({});
+  };
+
+  // The server refuses a price above a panel, or a rename that would carry a
+  // reference range with it, until it is told to go ahead (gap 369).
+  const save = async (extra: { priceConfirmation?: PriceConfirmation; confirmRangeReset?: boolean }) => {
+    setPriceQuestion(null);
     if (!fullEdit && isEdit && test) {
       // Supervisor edit: price-only
       try {
@@ -386,11 +539,16 @@ function TestFormDialog({
           id: test.id,
           price: formData.price || undefined,
           turnaroundHours: formData.turnaroundHours || undefined,
+          priceConfirmation: extra.priceConfirmation,
         });
         toast.success('Price updated');
         onClose();
       } catch (err: unknown) {
-        toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to update price');
+        if (apiErrorCode(err) === 'PRICE_ABOVE_PANEL' && !extra.priceConfirmation) {
+          setPriceQuestion(getApiErrorMessage(err));
+          return;
+        }
+        toast.error(getApiErrorMessage(err, 'Failed to update price'));
       }
       return;
     }
@@ -429,26 +587,44 @@ function TestFormDialog({
       // explicitly cloned from a template (createTest path doesn't carry
       // a templateId). Edits don't change isCustom — preserved server-side.
       ...(mode === 'create' ? { isCustom: true } : {}),
+      ...(extra.priceConfirmation ? { priceConfirmation: extra.priceConfirmation } : {}),
     };
 
     try {
-      if (isEdit && test) {
-        await updateTest.mutateAsync({ id: test.id, ...payload });
-        toast.success('Test updated');
-      } else {
-        await createTest.mutateAsync(payload);
-        toast.success('Test created');
-      }
+      const saved =
+        isEdit && test
+          ? await updateTest.mutateAsync({
+              id: test.id,
+              ...payload,
+              expectedRangeVersion: test.rangeVersion,
+              ...(extra.confirmRangeReset ? { confirmRangeReset: true } : {}),
+            })
+          : await createTest.mutateAsync(payload);
+      const waiting = saved?.rangeProposals ?? 0;
+      toast.success(
+        `${isEdit ? 'Test updated' : 'Test created'}${
+          waiting ? `. ${waiting} reference range(s) sent for pathologist approval; not in use yet` : ''
+        }`,
+      );
       onClose();
     } catch (err: unknown) {
-      toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to save');
+      const code = apiErrorCode(err);
+      if (code === 'PRICE_ABOVE_PANEL' && !extra.priceConfirmation) {
+        setPriceQuestion(getApiErrorMessage(err));
+        return;
+      }
+      if (code === 'RANGE_RENAME' && !extra.confirmRangeReset) {
+        if (window.confirm(getApiErrorMessage(err))) await save({ ...extra, confirmRangeReset: true });
+        return;
+      }
+      toast.error(getApiErrorMessage(err, 'Failed to save'));
     }
   };
 
   const isPending = createTest.isPending || updateTest.isPending || updatePrice.isPending;
 
   return (
-    <DialogContent className={fullEdit ? 'sm:max-w-4xl max-h-[92vh] overflow-y-auto' : 'sm:max-w-md'}>
+    <DialogContent className={fullEdit ? 'sm:max-w-7xl max-h-[92vh] overflow-y-auto' : 'sm:max-w-md'}>
       <DialogHeader>
         <DialogTitle>
           {isEdit ? (fullEdit ? 'Edit Test' : 'Edit Price / TAT') : 'Create Custom Test'}
@@ -561,7 +737,11 @@ function TestFormDialog({
             </div>
 
             <div className="col-span-12">
-              <Label className="block mb-2">Parameters ({parameters.length})</Label>
+              <Label className="block mb-1">Parameters ({parameters.length})</Label>
+              <p className="mb-2 text-[11px] text-amber-800">
+                Reference range and unit changes are sent to the pathologist and are not used on results or reports until
+                approved. Ranges shown here are the ones in use.
+              </p>
               <LabParameterBuilder value={parameters} onChange={setParameters} />
             </div>
 
@@ -626,6 +806,13 @@ function TestFormDialog({
         </DialogFooter>
       </form>
 
+      <PriceReasonDialog
+        key={priceQuestion ?? 'closed'}
+        message={priceQuestion}
+        onCancel={() => setPriceQuestion(null)}
+        onConfirm={(reason) => void save({ priceConfirmation: { confirmed: true, reason } })}
+      />
+
       <LabReportPreviewDialog
         open={previewOpen}
         onOpenChange={setPreviewOpen}
@@ -653,45 +840,38 @@ function TestFormDialog({
 function TemplatesImportSection() {
   const { canEditCatalog } = useLabRole();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [previewTpl, setPreviewTpl] = useState<LabTestTemplate | null>(null);
-  const { data, isLoading, refetch } = useLabTemplates({ limit: 200 });
+  const [priceQuestion, setPriceQuestion] = useState<{ tpl: LabTestTemplate; message: string } | null>(null);
+  const debouncedSearch = useDebounce(search, 300);
+  const { data: loincResult,isLoading ,refetch} = useLoincLabTests(page,20,debouncedSearch);
   const cloneOne = useCloneOneLabTemplate();
   const cloneAll = useCloneAllLabTemplates();
   const { data: tests } = useLabTests({ limit: 200 });
+  const LoincData = loincResult?.data ?? [];
+  const totalPages = loincResult?.meta?.totalPages ?? 1;
 
-  const templates = data?.data ?? [];
+  /* const templates = data?.data ?? []; */
   // Build a set of templateIds already cloned by this tenant so we can flag
   // each row as "Already imported" instead of allowing duplicates.
   const importedTemplateIds = new Set(
-    (tests?.data ?? []).map((t) => t.templateId).filter(Boolean) as string[],
+    (tests?.data ?? []).map((t) => t.loincMasterId).filter(Boolean) as string[],
   );
 
-  const filtered = templates.filter((t) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    // Match against name/code AND the alias/tag arrays so a local search
-    // for "FBC" or "hemoglobin" surfaces CBC even before the user re-fetches
-    // with the server-side search.
-    const haystack = [
-      t.name,
-      t.code ?? '',
-      ...(t.aliases ?? []),
-      ...(t.tags ?? []),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(q);
-  });
-
-  const onCloneOne = async (tpl: LabTestTemplate) => {
+  const onCloneOne = async (tpl: LabTestTemplate, priceConfirmation?: PriceConfirmation) => {
+    setPriceQuestion(null);
     try {
-      const res = await cloneOne.mutateAsync({ templateId: tpl.id });
+      const res = await cloneOne.mutateAsync({loincMasterId : tpl.id, priceConfirmation });
       if ((res as { status?: string })?.status === 'already_cloned') {
         toast.info(`Already imported — opened existing catalog entry`);
       } else {
-        toast.success(`${tpl.name} added to catalog`);
+        toast.success(`${tpl.displayName} added to catalog. Its reference ranges wait for pathologist approval.`);
       }
     } catch (e: unknown) {
+      if (apiErrorCode(e) === 'PRICE_ABOVE_PANEL' && !priceConfirmation) {
+        setPriceQuestion({ tpl, message: getApiErrorMessage(e) });
+        return;
+      }
       toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Clone failed');
     }
   };
@@ -699,8 +879,8 @@ function TemplatesImportSection() {
   const onCloneAll = async (overwrite: boolean) => {
     if (!confirm(
       overwrite
-        ? 'Re-import every template and overwrite parameter schemas for tests already cloned? Local price/TAT customisations are preserved.'
-        : 'Import every published template into your catalog? Already-imported tests are skipped.',
+        ? 'Re-import every template and overwrite parameter schemas for tests already cloned? Local price/TAT customisations are preserved. Reference ranges in use stay; different template ranges are sent for pathologist approval.'
+        : 'Import every published template into your catalog? Already-imported tests are skipped. Reference ranges of new tests wait for pathologist approval.',
     )) return;
     try {
       const res = await cloneAll.mutateAsync({ overwriteExisting: overwrite });
@@ -760,63 +940,70 @@ function TemplatesImportSection() {
         </p>
       )}
 
-      <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary overflow-hidden">
+      <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-surface-container">
-              <th className="px-4 pb-3 pt-4 text-left font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Template</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Params</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Default ₹</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">TAT</th>
-              <th className="px-4 pb-3 pt-4 text-right font-semibold text-on-surface-variant font-label text-[10px] uppercase tracking-widest">Action</th>
+            <tr className="border-b bg-surface-container-low/60">
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2 w-[40%]">Test</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Units</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">LOINC Code</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Class</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">System</th>
+              <th className="text-left font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Status</th>
+              <th className="text-center font-semibold text-xs uppercase tracking-wide text-muted-foreground py-2.5 px-2">Action</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={5} className="py-8 text-center">
+                <td colSpan={7} className="py-8 text-center">
                   <Loader2 className="h-5 w-5 animate-spin text-primary mx-auto" />
                 </td>
               </tr>
-            ) : filtered.length === 0 ? (
+            ) : LoincData.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-sm text-muted-foreground">
-                  {templates.length === 0 ? 'No platform templates available.' : 'No templates match your search.'}
+                <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">
+                  {search.trim() ? 'No lab tests match your search.' : 'No lab tests available.'}
                 </td>
               </tr>
             ) : (
-              filtered.map((t) => {
+              LoincData.map((t) => {
                 const isImported = importedTemplateIds.has(t.id);
                 return (
                   <tr key={t.id} className="border-b hover:bg-surface-container-low">
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium">{t.name}</div>
-                      <div className="text-[10px] text-muted-foreground">
-                        {t.code ? <span className="font-mono">{t.code}</span> : null}
-                        {t.code && t.sampleType ? ' · ' : ''}
-                        {t.sampleType ?? ''}
-                      </div>
+                    <td className="py-2.5 px-2 align-center">
+                      <span className="font-semibold text-foreground">{t.consumerName ?? t.displayName ?? '—'}</span>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 wrap-break-word">
+                        {t.longCommonName ?? '—'}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground/80 mt-0.5 wrap-break-word">
+                        {t.shortName ? `${t.shortName}` : ''}
+                        {t.component ? `${t.shortName ? ' · ' : ''}Component: ${t.component}` : ''}
+                      </p>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <Badge className="bg-cyan-100 text-cyan-800 text-[10px]">
-                        {t.parameters?.length ?? 0}
-                      </Badge>
+                    <td className="py-2.5 px-2 align-center text-xs text-muted-foreground wrap-break-word">
+                      {t.exampleUcumUnits ?? t.exampleUnits ?? '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-xs">
-                      {t.defaultPrice != null ? `₹ ${Number(t.defaultPrice).toLocaleString('en-IN')}` : '—'}
+                    <td className="py-2.5 px-2 align-center">
+                      <span className="inline-block font-mono text-[11px] font-medium text-primary bg-primary/10 rounded px-2 py-0.5">
+                        {t.loincNum}
+                      </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right text-xs">{t.turnaroundHours ? `${t.turnaroundHours}h` : '—'}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="py-2.5 px-2 align-center text-xs text-muted-foreground wrap-break-word">{t.class ?? '—'}</td>
+                    <td className="py-2.5 px-2 align-center text-xs text-muted-foreground wrap-break-word">{t.system ?? '—'}</td>
+                    <td className="py-2.5 px-2 align-center">
+                      <span
+                        className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          t.status === 'ACTIVE'
+                            ? 'bg-primary/10 text-primary'
+                            : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
+                        {t.status ?? '—'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-2 align-center text-center">
                       <div className="inline-flex items-center gap-1 justify-end">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setPreviewTpl(t)}
-                          className="gap-1 h-7 text-xs"
-                          title="Preview report"
-                        >
-                          <Eye className="h-3 w-3" />
-                        </Button>
                         {isImported ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" />
@@ -846,26 +1033,61 @@ function TemplatesImportSection() {
         </table>
       </div>
 
+      <PriceReasonDialog
+        key={priceQuestion?.message ?? 'closed'}
+        message={priceQuestion?.message ?? null}
+        onCancel={() => setPriceQuestion(null)}
+        onConfirm={(reason) => priceQuestion && void onCloneOne(priceQuestion.tpl, { confirmed: true, reason })}
+      />
+
       <LabReportPreviewDialog
         open={!!previewTpl}
         onOpenChange={(open) => !open && setPreviewTpl(null)}
         source={
           previewTpl
             ? {
-                name: previewTpl.name,
-                code: previewTpl.code,
-                sampleType: previewTpl.sampleType,
-                specimen: previewTpl.specimen,
-                instructions: previewTpl.instructions,
-                description: previewTpl.description,
-                interpretation: previewTpl.interpretation,
-                defaultPrice: previewTpl.defaultPrice ?? null,
-                turnaroundHours: previewTpl.turnaroundHours ?? null,
-                parameters: previewTpl.parameters ?? [],
+                name:
+                  previewTpl.displayName ??
+                  previewTpl.longCommonName ??
+                  previewTpl.consumerName ??
+                  previewTpl.loincNum,
+                code: previewTpl.loincNum,
+                sampleType: previewTpl.system,
+                specimen: null,
+                instructions: null,
+                description: null,
+                interpretation: null,
+                defaultPrice: null,
+                turnaroundHours: null,
+                parameters: [],
               }
             : null
         }
       />
+
+      <div className="flex items-center justify-between border-t px-2 py-3">
+              <p className="text-xs text-muted-foreground">
+                Page {page} of {totalPages}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
     </div>
   );
 }

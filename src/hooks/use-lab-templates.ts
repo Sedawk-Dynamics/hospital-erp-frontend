@@ -20,10 +20,10 @@ export interface LabParameterSpec {
   id: string;
   name: string;
   code?: string | null;
-  unit?: string | null;
-  unitGroupCode?: string | null;
   loincCode?: string | null;
   loincDisplayName?: string | null;
+  unit?: string | null;
+  unitGroupCode?: string | null;
   refLow?: number | null;
   refHigh?: number | null;
   refRangeText?: string | null;
@@ -36,36 +36,22 @@ export interface LabParameterSpec {
 
 export interface LabTestTemplate {
   id: string;
-  name: string;
-  code?: string | null;
-  loincCode?: string | null;
-  loincDisplayName?: string | null;
-  sampleType?: string | null;
-  specimen?: string | null;
-  instructions?: string | null;
-  description?: string | null;
-  defaultPrice?: string | number | null;
-  turnaroundHours?: number | null;
-  parameters: LabParameterSpec[];
-  interpretation?: string | null;
-  // Dynamic-search layer — alternative names + loose keywords. Both arrays
-  // contribute to the searchTokens column so e.g. searching "hemoglobin"
-  // surfaces CBC.
-  aliases?: string[];
-  tags?: string[];
-  isPublished: boolean;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-  createdBy?: { id: string; firstName?: string | null; lastName?: string | null } | null;
-  _count?: { catalogs: number } | null;
+  loincNum: string;
+  longCommonName: string | null;
+  consumerName:string | null;
+  shortName: string | null;
+  system: string | null;
+  class: string | null;
+  status?: string | null;
+  displayName?: string | null;
+  component?: string | null;
+  exampleUnits?: string | null;
+  exampleUcumUnits?: string | null;
 }
 
 export type LabTestTemplateInput = {
   name: string;
   code?: string | null;
-  loincCode?: string | null;
-  loincDisplayName?: string | null;
   sampleType?: string | null;
   specimen?: string | null;
   instructions?: string | null;
@@ -156,17 +142,20 @@ export function useCloneOneLabTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      templateId,
+      loincMasterId,
       overridePrice,
       overrideTurnaroundHours,
+      priceConfirmation,
     }: {
-      templateId: string;
+      loincMasterId: string;
       overridePrice?: number;
       overrideTurnaroundHours?: number;
+      priceConfirmation?: { confirmed: true; reason: string };
     }) => {
-      const res = await apiPost(`/lab/templates/${templateId}/clone`, {
+      const res = await apiPost(`/lab/loinc/${loincMasterId}/clone`, {
         overridePrice,
         overrideTurnaroundHours,
+        priceConfirmation,
       });
       return res.data;
     },
@@ -174,6 +163,7 @@ export function useCloneOneLabTemplate() {
       // Invalidate both the catalog list (so the new test appears) and the
       // template list (so the "_count.catalogs" badge re-renders).
       qc.invalidateQueries({ queryKey: ['lab', 'tests'] });
+      qc.invalidateQueries({ queryKey: ['lab', 'catalog'] });
       qc.invalidateQueries({ queryKey: keys.all });
     },
   });
@@ -191,6 +181,7 @@ export function useCloneAllLabTemplates() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['lab', 'tests'] });
+      qc.invalidateQueries({ queryKey: ['lab', 'catalog'] });
       qc.invalidateQueries({ queryKey: keys.all });
     },
   });

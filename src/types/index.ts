@@ -222,6 +222,7 @@ export interface DoctorProfile {
   userId: string;
   user: User;
   specialization: string;
+  specialty?: string | null;
   qualification: string;
   licenseNumber: string;
   hprId?: string | null;
@@ -231,6 +232,9 @@ export interface DoctorProfile {
   departmentId?: string;
   department?: { id: string; name: string };
   isAvailable: boolean;
+  issuingCouncil:string,
+  licenseExpiry:string,
+  signatureUrl:string,
   createdAt: string;
   updatedAt: string;
 }
@@ -261,6 +265,10 @@ export interface Appointment {
     amountPaid: number;
     balanceDue: number;
     paymentStatus: 'paid_online' | 'paid_at_frontdesk' | 'waived' | 'pay_at_frontdesk' | 'pending' | 'no_billing';
+    /** The consultation line alone, and how it was priced (gap 331/019). */
+    consultationAmount?: number;
+    isFreeFollowUp?: boolean;
+    feeLabel?: string | null;
   } | null;
   tenantId: string;
   createdAt: string;

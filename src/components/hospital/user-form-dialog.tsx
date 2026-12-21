@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import SignatureCanvas from 'react-signature-canvas';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod/v4';
+import { file, z } from 'zod/v4';
 import {
   Dialog,
   DialogContent,
@@ -23,8 +24,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useQuery } from '@tanstack/react-query';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiClient } from '@/lib/api';
 import type { UserListItem, RoleOption } from '@/hooks/use-users';
+import { formatRoleName, staffRoles } from '@/lib/utils';
+import { DOCTOR_SPECIALTIES, specialtyLabel } from '@/lib/constants/specialities/doctor-specialties';
 
 interface DepartmentOption {
   id: string;
@@ -45,9 +48,13 @@ const userFormSchema = z
     roleIds: z.array(z.string()).min(1, 'At least one role is required'),
     departmentId: z.string().optional(),
     specialization: z.string().optional(),
+    specialty: z.string().optional(),
     qualifications: z.string().optional(),
     licenseNumber: z.string().optional(),
     experienceYears: z.string().optional(),
+    issuingCouncil: z.string().optional(),
+    licenseExpiry: z.string().optional(),
+    signatureUrl: z.file().optional() || undefined,
     hprId: z.string().optional(),
   })
   .refine(
@@ -66,11 +73,10 @@ const DOCTOR_FIELDS: {
   placeholder: string;
   type: 'text' | 'number';
 }[] = [
-  { name: 'specialization', label: 'Specialization', placeholder: 'e.g. Interventional Cardiology', type: 'text' },
-  { name: 'qualifications', label: 'Qualifications', placeholder: 'e.g. MBBS, MD', type: 'text' },
-  { name: 'experienceYears', label: 'Experience (years)', placeholder: 'e.g. 8', type: 'number' },
-  { name: 'licenseNumber', label: 'License Number', placeholder: 'Medical council license', type: 'text' },
-];
+    { name: 'qualifications', label: 'Qualifications', placeholder: 'e.g. MBBS, MD', type: 'text' },
+    { name: 'experienceYears', label: 'Experience (years)', placeholder: 'e.g. 8', type: 'number' },
+    { name: 'licenseNumber', label: 'License Number', placeholder: 'Medical council license', type: 'text' },
+  ];
 
 
 const HPR_ROLES = [
@@ -118,6 +124,7 @@ export function UserFormDialog({
     handleSubmit,
     reset,
     setValue,
+    setError,
     watch,
     formState: { errors },
   } = useForm<UserFormData>({
@@ -131,14 +138,22 @@ export function UserFormDialog({
       roleIds: [],
       departmentId: '',
       specialization: '',
+      specialty: '',
       qualifications: '',
       licenseNumber: '',
       experienceYears: '',
+      issuingCouncil: '',
+      licenseExpiry: '',
+      signatureUrl: undefined,
       hprId: '',
     },
   });
 
   const selectedRoleIds = watch('roleIds');
+
+  // Digital signature input mode — draw on canvas vs upload a file. UI only.
+  const signatureRef = useRef<SignatureCanvas>(null);
+  const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
 
   // Show the doctor profile fields only when the "doctor" role is selected.
   const doctorRole = roles.find((r) => r.name === 'doctor');
@@ -166,6 +181,7 @@ export function UserFormDialog({
   });
 
   const departmentId = watch('departmentId');
+  const specialty = watch('specialty');
 
   // Reset form when dialog opens/closes or user changes
   useEffect(() => {
@@ -180,12 +196,16 @@ export function UserFormDialog({
           roleIds: user.userRoles.map((ur) => ur.role.id),
           departmentId: user.doctorProfile?.departmentId ?? '',
           specialization: user.doctorProfile?.specialization ?? '',
+          specialty: user.doctorProfile?.specialty ?? '',
           qualifications: user.doctorProfile?.qualifications ?? '',
           licenseNumber: user.doctorProfile?.licenseNumber ?? '',
           experienceYears:
             user.doctorProfile?.experienceYears != null
               ? String(user.doctorProfile.experienceYears)
               : '',
+          issuingCouncil: '',
+          licenseExpiry: '',
+          signatureUrl: undefined,
           hprId: user.hprId ?? '',
         });
       } else {
@@ -198,9 +218,13 @@ export function UserFormDialog({
           roleIds: [],
           departmentId: '',
           specialization: '',
+          specialty: '',
           qualifications: '',
           licenseNumber: '',
           experienceYears: '',
+          issuingCouncil: '',
+          licenseExpiry: '',
+          signatureUrl: undefined,
           hprId: '',
         });
       }
@@ -210,6 +234,19 @@ export function UserFormDialog({
   const handleFormSubmit = (data: UserFormData) => {
     if (!isEditMode && (!data.password || data.password.length < 8)) {
       return;
+    }
+    // Issuing council + license expiry are mandatory for doctors only.
+    if (isDoctorSelected) {
+      let hasError = false;
+      if (!data.issuingCouncil?.trim()) {
+        setError('issuingCouncil', { message: 'Issuing council is required' });
+        hasError = true;
+      }
+      if (!data.licenseExpiry?.trim()) {
+        setError('licenseExpiry', { message: 'License expiry is required' });
+        hasError = true;
+      }
+      if (hasError) return;
     }
     onSubmit(data);
   };
@@ -227,14 +264,13 @@ export function UserFormDialog({
     }
   };
 
-  // Filter out super_admin and patient from assignable roles
-  const assignableRoles = roles.filter(
-    (r) => r.name !== 'super_admin' && r.name !== 'patient',
-  );
+  const assignableRoles = staffRoles(roles);
+
+  console.log(watch('signatureUrl'));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-7xl max-h-[90vh] overflow-y-auto" >
         <DialogHeader>
           <DialogTitle>{isEditMode ? 'Edit User' : 'Add New User'}</DialogTitle>
           <DialogDescription>
@@ -245,78 +281,81 @@ export function UserFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
-          {/* Name fields */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="firstName">First Name</Label>
-              <Input id="firstName" {...register('firstName')} />
-              {errors.firstName && (
-                <p className="text-xs text-destructive">{errors.firstName.message}</p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="lastName">Last Name</Label>
-              <Input id="lastName" {...register('lastName')} />
-              {errors.lastName && (
-                <p className="text-xs text-destructive">{errors.lastName.message}</p>
+          {/* Basic Information */}
+          <div className="space-y-4 rounded-md border p-4">
+            <p className="text-sm font-medium">Basic Information</p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="firstName">First Name</Label>
+                <Input id="firstName" {...register('firstName')} />
+                {errors.firstName && (
+                  <p className="text-xs text-destructive">{errors.firstName.message}</p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lastName">Last Name</Label>
+                <Input id="lastName" {...register('lastName')} />
+                {errors.lastName && (
+                  <p className="text-xs text-destructive">{errors.lastName.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" {...register('email')} />
+                {errors.email && (
+                  <p className="text-xs text-destructive">{errors.email.message}</p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">Phone (optional)</Label>
+                <Input id="phone" {...register('phone')} />
+              </div>
+
+              {/* Password - only in create mode */}
+              {!isEditMode && (
+                <div className="space-y-1.5 col-span-2">
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    {...register('password')}
+                    placeholder="Min 8 characters"
+                  />
+                  {errors.password && (
+                    <p className="text-xs text-destructive">{errors.password.message}</p>
+                  )}
+                </div>
               )}
             </div>
           </div>
-
-          {/* Email */}
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" {...register('email')} />
-            {errors.email && (
-              <p className="text-xs text-destructive">{errors.email.message}</p>
-            )}
-          </div>
-
-          {/* Phone */}
-          <div className="space-y-1.5">
-            <Label htmlFor="phone">Phone (optional)</Label>
-            <Input id="phone" {...register('phone')} />
-          </div>
-
-          {/* Password - only in create mode */}
-          {!isEditMode && (
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                {...register('password')}
-                placeholder="Min 8 characters"
-              />
-              {errors.password && (
-                <p className="text-xs text-destructive">{errors.password.message}</p>
-              )}
-            </div>
-          )}
 
           {/* Roles */}
-          <div className="space-y-1.5">
+          <div className="space-y-2 rounded-md border p-4">
             <Label>Roles</Label>
-            <div className="rounded-md border p-3 max-h-48 overflow-y-auto space-y-2">
-              {assignableRoles.map((role) => (
-                <label
-                  key={role.id}
-                  className="flex items-center gap-2 cursor-pointer text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedRoleIds?.includes(role.id) || false}
-                    onChange={() => toggleRole(role.id)}
-                    className="h-4 w-4 rounded border-input accent-primary"
-                  />
-                  <span className="capitalize">
-                    {role.name.replace(/_/g, ' ')}
-                  </span>
-                  <span className="text-xs text-muted-foreground ml-auto">
-                    {role._count.userRoles} users
-                  </span>
-                </label>
-              ))}
+            <div className="max-h-56 overflow-y-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+              {assignableRoles.map((role) => {
+                const checked = selectedRoleIds?.includes(role.id) || false;
+                return (
+                  <label
+                    key={role.id}
+                    className={`flex items-center gap-2 rounded-md border p-2 cursor-pointer text-sm transition-colors ${checked ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'
+                      }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleRole(role.id)}
+                      className="h-4 w-4 rounded border-input accent-primary"
+                    />
+                    <span className="truncate">{formatRoleName(role.name)}</span>
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      {role._count.userRoles}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
             {errors.roleIds && (
               <p className="text-xs text-destructive">{errors.roleIds.message}</p>
@@ -336,32 +375,54 @@ export function UserFormDialog({
 
           {/* Doctor-only profile fields — shown only when "doctor" role selected */}
           {isDoctorSelected && (
-            <div className="space-y-4 rounded-md border p-3">
+            <div className="space-y-4 rounded-md border p-4">
               <p className="text-sm font-medium">Doctor Profile Details</p>
 
-              {/* Department — dropdown of this hospital's departments; stores the id */}
-              <div className="space-y-1.5">
-                <Label htmlFor="departmentId">Department</Label>
-                <Select
-                  value={departmentId || undefined}
-                  onValueChange={(v) =>
-                    setValue('departmentId', v ?? '', { shouldValidate: true })
-                  }
-                >
-                  <SelectTrigger id="departmentId">
-                    <SelectValue placeholder="Select a department" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {departments.map((d) => (
-                      <SelectItem key={d.id} value={d.id}>
-                        {d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {/* Department — dropdown of this hospital's departments; stores the id */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="departmentId">Department</Label>
+                  <Select
+                    value={departmentId || undefined}
+                    onValueChange={(v) =>
+                      setValue('departmentId', v ?? '', { shouldValidate: true })
+                    }
+                  >
+                    <SelectTrigger id="departmentId" className="w-full">
+                      <SelectValue placeholder="Select a department" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {departments.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="specialty">Specialization</Label>
+                  <Select
+                    value={specialty || undefined}
+                    onValueChange={(v) => {
+                      setValue('specialty', v ?? '', { shouldValidate: true });
+                      setValue('specialization', specialtyLabel(v), { shouldValidate: true });
+                    }}
+                  >
+                    <SelectTrigger id="specialty" className="w-full">
+                      <SelectValue placeholder="Select a specialization" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-40 overflow-y-auto">
+                      {DOCTOR_SPECIALTIES.map((s) => (
+                        <SelectItem key={s.value} value={s.value}>
+                          {s.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 {DOCTOR_FIELDS.map((field) => (
                   <div key={field.name} className="space-y-1.5">
                     <Label htmlFor={field.name}>{field.label}</Label>
@@ -374,7 +435,51 @@ export function UserFormDialog({
                     />
                   </div>
                 ))}
+                
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="issuingCouncil">Issuing Council</Label>
+                  <Input
+                    id="issuingCouncil"
+                    {...register('issuingCouncil')}
+                    placeholder="e.g. NMC / State Medical Council"
+                  />
+                  {errors.issuingCouncil && (
+                    <p className="text-xs text-destructive">{errors.issuingCouncil.message}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="licenseExpiry">License Expiry</Label>
+                  <Input id="licenseExpiry" type="date" {...register('licenseExpiry')} />
+                  {errors.licenseExpiry && (
+                    <p className="text-xs text-destructive">{errors.licenseExpiry.message}</p>
+                  )}
+                </div>
               </div>
+
+              {/* Digital Signature — toggle between draw and upload (UI only) */}
+              <div className="space-y-2">
+                <Label>Digital Signature</Label>
+                  <Input
+                    id="signatureUpload"
+                    type="file"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) {
+                        setSignaturePreview(null);
+                        setValue('signatureUrl',e.target.files?.[0]);
+                        return;
+                      }
+                      // Show a local preview immediately.
+                      setSignaturePreview(URL.createObjectURL(file));
+                      setValue('signatureUrl',e.target.files?.[0]);
+                    }}
+                    accept="image/png,image/jpeg"
+                    className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
+                  />
+              </div>
+              {signaturePreview && <img src={signaturePreview} className="h-24 rounded-md border bg-white" />}
             </div>
           )}
 
@@ -405,3 +510,95 @@ export function UserFormDialog({
     </Dialog>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
