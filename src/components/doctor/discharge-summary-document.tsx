@@ -165,6 +165,10 @@ export const DischargeSummaryDocument = forwardRef<HTMLDivElement, { doc: Discha
     const logo = h.showLogo && h.logoUrl ? resolveLogoUrl(h.logoUrl) : null;
     const leftLayout = h.headerStyle === 'left';
 
+    const origin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1')
+      .replace(/\/api\/v1\/?$/, '');
+
+      console.log(doc.meta.signatureUrl)
     return (
       <div id="discharge-doc-print" ref={ref} style={{ ['--brand' as string]: accent }} className="mx-auto max-w-[820px] bg-white p-8 text-[#1a2332] shadow-sm ring-1 ring-black/5 print:max-w-none print:p-0 print:shadow-none print:ring-0">
         <style>{`
@@ -353,9 +357,15 @@ export const DischargeSummaryDocument = forwardRef<HTMLDivElement, { doc: Discha
         {/* Signature */}
         <div className="mt-10 flex justify-end break-inside-avoid">
           <div className="w-[260px] text-right">
+            {doc.meta.signatureUrl && (
+              <img
+                src={`${origin}${doc.meta.signatureUrl}`}
+                alt="Signature"
+                className="ml-auto h-12 object-contain"
+              />
+            )}
             <div className="mb-1 border-t border-[#1a2332]" />
-            {/* Gap 363: the signing doctor and signed time (server builds the
-                attestation line from those, never from typed free text). */}
+            
             <p className="text-[12px] font-bold">{signerLabel(doc.meta.signerName) ?? doc.admission.attendingDoctor}</p>
             {doc.admission.specialization && <p className="text-[11px] text-[#5b6472]">{doc.admission.specialization}</p>}
             {(doc.meta.attestation || doc.meta.signedAt) && (

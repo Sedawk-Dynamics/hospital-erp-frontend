@@ -44,6 +44,9 @@ async function fill(email: string, password?: string) {
   if (password) await u.type(screen.getByLabelText('Password'), password);
   await u.type(screen.getByLabelText('Email'), email);
   await u.click(screen.getByRole('checkbox'));
+  // A doctor now needs the issuing council and licence expiry (dev's doctor fields).
+  await u.type(screen.getByLabelText('Issuing Council'), 'NMC');
+  await u.type(screen.getByLabelText('License Expiry'), '2030-12-31');
   return u;
 }
 

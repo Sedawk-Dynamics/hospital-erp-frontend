@@ -34,20 +34,31 @@ export const orthopedicsCompute: Record<string, ComputeFn> = {
     const deductions = Number(unwrap(v.hssDeductions)) || 0;
     return pain + func + rom + strength + flexion + instability - deductions;
   },
-  ghoissTotal: (v) => {
-    const skin = Number(unwrap(v.ghoissCoveringSkin)) || 0;
-    const skeletal = Number(unwrap(v.ghoissSkeletalStructures)) || 0;
-    const musculo = Number(unwrap(v.ghoissMusculotendinous)) || 0;
-    const comorbid = Number(unwrap(v.ghoissComorbidFactors)) || 0;
+  total: (v) => {
+    const skin = Number(unwrap(v.coveringskin)) || 0;
+    const skeletal = Number(unwrap(v.skeletalBoneLoss)) || 0;
+    const musculo = Number(unwrap(v.musculotendious)) || 0;
+    const comorbid = Number(unwrap(v.combinedFactors)) || 0;
     return skin + skeletal + musculo + comorbid;
+  },
+  // GHOISS salvage verdict by total score: ≤14 salvage, 15–16 grey zone, ≥17 amputation risk.
+  ghoissInterpretation: (v) => {
+    const skin = Number(unwrap(v.coveringskin));
+    const skeletal = Number(unwrap(v.skeletalBoneLoss));
+    const musculo = Number(unwrap(v.musculotendious));
+    const comorbid = Number(unwrap(v.combinedFactors)) || 0;
+    // Require the three core components before interpreting.
+    if (Number.isNaN(skin) || Number.isNaN(skeletal) || Number.isNaN(musculo)) return '';
+    const total = skin + skeletal + musculo + comorbid;
+    if (total <= 14) return `Score ${total}/29 (<=14): Limb salvage indicated.`;
+    if (total <= 16) return `Score ${total}/29 (15–16 Grey Zone): Dual senior Ortho-Plastic decision.`;
+    return `Score ${total}/29 (>=17): High reconstruction failure risk — evaluate primary amputation.`;
   },
   goldenHourElapsed: (v) => {
     const injury = new Date(String(unwrap(v.timeOfInjury) ?? ''));
     const presentation = new Date(String(unwrap(v.edPresentationTime) ?? ''));
     if (Number.isNaN(injury.getTime()) || Number.isNaN(presentation.getTime())) return '';
-    const minutes = (presentation.getTime() - injury.getTime()) / 60000;
-    if (minutes <= 60) return 'Within Golden Hour (≤60 min)';
-    if (minutes <= 360) return '1–6 h';
-    return 'Delayed (>6 h)';
+    const hours = (presentation.getTime() - injury.getTime()) / 3600000;
+    return {value:+hours.toFixed(1),unit:"hours"};
   },
 };

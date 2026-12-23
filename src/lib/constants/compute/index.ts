@@ -8,6 +8,9 @@ import { cardiologyCompute } from './cardiology';
 import { orthopedicsCompute } from './orthopedics';
 import { gastroenterologyCompute } from './gastroenterology';
 import { obstetricsCompute } from './obstetrics';
+import { generalSurgeryCompute } from './general-surgery';
+import { pediatricsCompute } from './pediatrics';
+import { diabetology } from './diabetology';
 
 export type { ComputeFn, SpecialtyComputeMap, CellTone, TableCellComputeFn, FieldAlertFn } from './types';
 export { ONCOLOGY_PRIMARY_SITE_MAP, ONCOLOGY_ECOG_MAP } from './oncology';
@@ -23,4 +26,8 @@ export const SPECIALTY_COMPUTE: SpecialtyComputeMap = {
   orthopedics_traumatology: orthopedicsCompute,
   gastroenterology_liver: gastroenterologyCompute,
   obstetrics_gynecology: obstetricsCompute,
+  general_surgery_laparoscopy:generalSurgeryCompute,
+  pediatrics_neonatology: pediatricsCompute,
+  diabetology_endocrinology: diabetology,
+  
 };

@@ -15,7 +15,7 @@ export const gastroenterologyCompute: Record<string, ComputeFn> = {
     const bili = Number(unwrap(v.totalBilirubin));
     const alb = Number(unwrap(v.serumAlbumin));
     const inr = Number(unwrap(v.ptInr));
-    const ascites = String(unwrap(v.ascitesGrade) ?? '');
+    const ascites = String(unwrap(v.ascitesClinicalGrade) ?? '');
     const he = String(unwrap(v.hepaticEncephalopathy) ?? '');
     if (Number.isNaN(bili) || Number.isNaN(alb) || Number.isNaN(inr) || !ascites || !he) return '';
 
@@ -66,9 +66,9 @@ export const gastroenterologyCompute: Record<string, ComputeFn> = {
     return Math.round(meld);
   },
   bbpsTotal: (v) => {
-    const right = Number(unwrap(v.bbpsRight)) || 0;
+    const right = Number(unwrap(v.bbpsRightColon)) || 0;
     const transverse = Number(unwrap(v.bbpsTransverse)) || 0;
-    const left = Number(unwrap(v.bbpsLeft)) || 0;
+    const left = Number(unwrap(v.bbpsLeftColon)) || 0;
     return right + transverse + left;
   },
 };

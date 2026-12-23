@@ -13,7 +13,9 @@ export type FieldType =
 export interface SpecialtyField {
   key: string;
   label: string;
+  value?:string;
   type: FieldType;
+  description?: string; // optional sub-label shown under the field label
   unit?: string;
   options?: string[];
   nowButton?: boolean;

@@ -6,7 +6,7 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
       heading: 'ASA Physical Status & Universal VTE Risk Stratification',
       inputs: [
         {
-          key: 'asaStatus',
+          key: 'ASAPhysicalStatusClassification',
           label: 'ASA Physical Status Classification',
           type: 'select',
           options: [
@@ -18,7 +18,7 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
             'ASA VI (Brain-dead donor)',
           ],
         },
-        { key: 'asaEmergencyModifier', label: 'Emergency (E) Modifier', type: 'checkbox' },
+        { key: 'asaEmergencyModifier', label: 'Mark Emergency', type: 'checkbox' },
         {
           key: 'vteRiskModel',
           label: 'VTE Risk Model',
@@ -28,11 +28,12 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
         {
           key: 'vteRiskTier',
           label: 'VTE Risk Tier',
-          type: 'select',
+          type: 'multiselect',
           options: ['Low', 'Moderate', 'High', 'Highest'],
         },
-        { key: 'vtePointScore', label: 'Model Point Score', type: 'number' },
-        { key: 'dvtProphylaxisOrder', label: 'DVT / VTE Prophylaxis Order', type: 'text' },
+        { key: 'vtePointScore', label: 'Caprini Score', type: 'number', visibleWhen: { field: "vteRiskModel", equals: ["Caprini Score"] } },
+        { key: 'paduaScore', label: 'Padua Score', type: 'number', visibleWhen: { field: "vteRiskModel", equals: ["Padua Score"] } },
+        { key: 'dvtProphylaxisOrder', label: 'DVT / VTE Prophylaxis Order', type: 'textarea' },
       ],
     },
     {
@@ -42,14 +43,14 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
           key: 'pacClearanceStatus',
           label: 'PAC Clearance Status',
           type: 'select',
-          options: ['Cleared', 'High-Risk Clearance', 'Pending Investigation'],
+          options: ['Cleared', 'High-Risk Clearance', 'Pending Investigation',"Not Cleared /Deferred"],
         },
-        { key: 'pacAnesthesiologist', label: 'PAC Anesthesiologist', type: 'text' },
+        { key: 'pacAnesthesiologist', label: 'PAC Anesthesiologist', type: 'textarea' },
         {
           key: 'mallampatiClass',
           label: 'Mallampati Airway Class',
           type: 'select',
-          options: ['Class I', 'Class II', 'Class III', 'Class IV (Difficult Airway)'],
+          options: ['Class I - Full visibility of tonsils/uvula/soft palate', 'Class II - Hard/soft palate , upper tonsils & uvula', 'Class III - Soft/hard palate & base of uvula', 'Class IV - Hard palate only (Difficult Airway)'],
         },
         { key: 'pacDoctorNotes', label: 'PAC Doctor Notes', type: 'textarea' },
         {
@@ -92,70 +93,97 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
         {
           key: 'conversionDetails',
           label: 'Conversion Details',
-          type: 'text',
+          type: 'textarea',
           visibleWhen: { field: 'approach', equals: 'Converted to Open' },
         },
       ],
     },
     {
-      heading: 'Minimal Access / Pneumoperitoneum Telemetry (if Laparoscopic/Robotic)',
+      heading: 'Minimal Access / Pneumoperitoneum Telemetry',
       inputs: [
         {
           key: 'peritonealAccess',
-          label: 'Primary Peritoneal Access Method',
+          label: 'Laparoscopic Access Method',
           type: 'select',
           options: ['Veress Needle', 'Hasson Open', 'Optical Trocar'],
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
         },
         {
           key: 'insufflationPressure',
           label: 'Insufflation Pressure',
           type: 'number',
           unit: 'mmHg',
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
         },
-        { key: 'co2Volume', label: 'Total CO₂ Volume Used', type: 'number', unit: 'L' },
-        { key: 'cvsCalot', label: 'CVS — Calot triangle cleared', type: 'checkbox' },
         {
-          key: 'cvsLowerThird',
-          label: 'CVS — Lower ⅓ GB separated from cystic plate',
+          key: 'totalCO2VolumeUsed',
+          label: 'Total CO₂ Volume Used',
+          type: 'number',
+          unit: 'L',
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
+        },
+        {
+          key: 'CVSHepatocysticTriangle',
+          label: 'CVS — Hepatocystic (Calot) triangle cleared of fat & fibrous tissue',
           type: 'checkbox',
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
+        },
+        {
+          key: 'cvsLowerThirdGallBladder',
+          label: 'CVS — Lower ⅓ of gallbladder separated from cystic plate',
+          type: 'checkbox',
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
         },
         {
           key: 'cvsTwoStructures',
-          label: 'CVS — 2 and only 2 structures confirmed',
+          label: 'CVS — 2 and only 2 structures (cystic duct & artery) entering GB confirmed',
           type: 'checkbox',
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
         },
       ],
     },
     {
-      heading: 'Abdominal Port Mapping',
+      heading: 'Dynamic Interactive Abdominal Port Mapping Grid',
       inputs: [
         {
           key: 'portMapping',
-          label: 'Trocar Ports',
+          label: 'Trocar Ports (+ Add Port to append a row)',
           type: 'table',
+          visibleWhen: { field: 'approach', equals: ['Laparoscopic', 'Robotic', 'Converted to Open'] },
           columns: [
+            {
+              key: 'portLocation',
+              label: 'Port Location',
+              type: 'select',
+              options: [
+                'RUQ',
+                'Epigastric',
+                'LUQ',
+                'R Flank',
+                'Umbilical',
+                'L Flank',
+                'RLQ',
+                'Suprapubic',
+                'LLQ',
+              ],
+            },
             {
               key: 'portSize',
               label: 'Port Size',
               type: 'select',
-              options: ['3mm', '5mm', '10mm', '12mm', 'Hand-port'],
+              options: ['5mm', '10mm', '12mm', '15mm'],
             },
             {
-              key: 'portRole',
-              label: 'Port Role',
+              key: 'purpose',
+              label: 'Purpose',
               type: 'select',
-              options: [
-                'Camera Port',
-                'Working Port',
-                'Retractor-Assistant',
-                'Specimen Extraction',
-              ],
+              options: ['Camera', 'Working', 'Assist', 'Retraction'],
             },
             {
               key: 'fasciaClosed',
-              label: 'Fascia closed (≥10mm)',
-              type: 'select',
-              options: ['Yes', 'No', 'N/A'],
+              label: 'Port-site fascia closed',
+              type: 'checkbox',
+              visibleWhen: { field: 'portSize', equals: ['10mm', '12mm', '15mm'] },
             },
           ],
         },
@@ -164,30 +192,54 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
     {
       heading: 'Surgical Safety Checklist (WHO Standard)',
       inputs: [
-        { key: 'whoSignIn', label: 'Sign In (Pre-Induction)', type: 'checkbox' },
-        { key: 'whoTimeOut', label: 'Time Out (Pre-Incision)', type: 'checkbox' },
-        { key: 'whoSignOut', label: 'Sign Out (Pre-Closure)', type: 'checkbox' },
+        {
+          key: 'whoSignIn',
+          label: 'Sign In (Pre-Induction)',
+          type: 'checkbox',
+          description: "Identity, site marked, pulse oximeter, allergy & difficult airway/blood loss check",
+          fields: [
+            { key: 'whoSignInTime', label: 'Sign In Time', type: 'text', auto: true },
+          ],
+        },
+        {
+          key: 'whoTimeOut',
+          label: 'Time Out (Pre-Incision)',
+          type: 'checkbox',
+          description: "Team introductions, patient/procedure confirmation, antibiotic within 60 min, imaging displayed",
+          fields: [
+            { key: 'whoTimeOutTime', label: 'Time Out Time', type: 'text', auto: true },
+          ],
+        },
+        {
+          key: 'whoSignOut',
+          label: 'Sign Out (Pre-Closure)',
+          type: 'checkbox',
+          description: "Team introductions, patient/procedure confirmation, antibiotic within 60 min, imaging displayed",
+          fields: [
+            { key: 'whoSignOutTime', label: 'Sign Out Time', type: 'text', auto: true },
+          ],
+        },
       ],
     },
     {
       heading: 'Intra-Operative Events & Hemodynamics',
       inputs: [
-        { key: 'intraopEbl', label: 'Estimated Blood Loss', type: 'number', unit: 'mL' },
+        { key: 'estimatedBloodLoss', label: 'Estimated Blood Loss', type: 'number', unit: 'mL' },
         {
-          key: 'crystalloidsColloids',
+          key: 'totalCrystalloidsColloids',
           label: 'Total Crystalloids / Colloids',
           type: 'number',
           unit: 'mL',
         },
         { key: 'urineOutput', label: 'Urine Output', type: 'number', unit: 'mL' },
         {
-          key: 'operativeEvents',
+          key: 'operativeFindings',
           label: 'Operative Findings & Hemodynamic/Surgical Events',
           type: 'textarea',
         },
         {
           key: 'netFluidBalance',
-          label: 'Net Fluid Balance',
+          label: 'Net Fluid Balance (mL)',
           type: 'number',
           unit: 'mL',
           auto: true,
@@ -197,20 +249,20 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
     {
       heading: 'Intraoperative Findings & Procedure Log',
       inputs: [
-        { key: 'preOpDiagnosis', label: 'Pre-Operative Diagnosis', type: 'text' },
+        { key: 'preOpDiagnosis', label: 'Pre-Operative Diagnosis', type: 'textarea' },
         {
           key: 'postOpDiagnosis',
           label: 'Post-Operative Diagnosis (Deviations/Confirmed)',
-          type: 'text',
+          type: 'textarea',
         },
         {
-          key: 'operativeFindingsDetail',
+          key: 'detailedOperativeFindings&Description',
           label: 'Detailed Operative Findings & Anatomical Description',
           type: 'textarea',
         },
-        { key: 'procedureEbl', label: 'Estimated Blood Loss (EBL)', type: 'number', unit: 'mL' },
+        { key: 'estimatedBloodLoss', label: 'Estimated Blood Loss (EBL)', type: 'number', unit: 'mL' },
         {
-          key: 'intraopComplications',
+          key: 'intraoperativeComplications',
           label: 'Intraoperative Complications',
           type: 'select',
           options: [
@@ -223,7 +275,7 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
           ],
         },
         {
-          key: 'complicationNotes',
+          key: 'complication&CorrectiveActionNotes',
           label: 'Complication & Corrective Action Notes',
           type: 'text',
           visibleWhen: {
@@ -269,6 +321,11 @@ export const generalSurgeryLaparoscopy: SpecialtyCategories = {
     },
   ],
 };
+
+
+
+
+
 
 export const generalSurgeryLaparoscopyLabels: SpecialtyCategoryLabels = {
   preop_risk_pac: 'Pre-Op Risk & PAC Clearance',

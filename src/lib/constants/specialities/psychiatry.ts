@@ -22,7 +22,7 @@ export const psychiatryMentalHealth: SpecialtyCategories = {
         { key: 'perceptualPhenomena', label: 'Perceptual Phenomena (Hallucinations / Illusions)', type: 'textarea' },
         { key: 'higherMentalFunctions', label: 'Higher Mental Functions & MMSE', type: 'textarea' },
         { key: 'judgment', label: 'Personal, Social & Test Judgment', type: 'textarea' },
-        { key: 'insightGrading', label: 'Insight Grading', type: 'text' },
+        { key: 'insightGrading', label: 'Insight Grading', type: 'textarea' },
       ],
     },
   ],
@@ -69,9 +69,9 @@ export const psychiatryMentalHealth: SpecialtyCategories = {
     {
       heading: 'Mental Healthcare Act (MHCA 2017) Statutory Registry',
       inputs: [
-        { key: 'section4Capacity', label: 'Section 4 Mental Capacity Assessment', type: 'text' },
-        { key: 'section5AdvanceDirective', label: 'Section 5 Advance Directive (e-Manas)', type: 'text' },
-        { key: 'section14NominatedRep', label: 'Section 14 Nominated Representative (NR)', type: 'text' },
+        { key: 'Section4MentalCapacityAssessment', label: 'Section 4 Mental Capacity Assessment', type: 'text' },
+        { key: 'Section5AdvanceDirective', label: 'Section 5 Advance Directive (e-Manas)', type: 'text' },
+        { key: 'section14NominatedRepresentative', label: 'Section 14 Nominated Representative (NR)', type: 'text' },
         {
           key: 'legalAdmissionCategory',
           label: 'Legal Admission Category',
@@ -93,13 +93,13 @@ export const psychiatryMentalHealth: SpecialtyCategories = {
       heading: 'Therapeutic Drug Monitoring (TDM)',
       inputs: [
         {
-          key: 'lithiumTrough',
+          key: '12hTroughSerumLithium',
           label: '12h Trough Serum Lithium (0.6–1.0 mEq/L; Toxic >1.5)',
           type: 'number',
           unit: 'mEq/L',
         },
         {
-          key: 'clozapineAnc',
+          key: 'ClozapineAbsoluteNeutrophilCount',
           label: 'Clozapine Absolute Neutrophil Count (Stop if <1500/µL)',
           type: 'number',
           unit: '/µL',

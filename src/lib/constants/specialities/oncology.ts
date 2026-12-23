@@ -1,4 +1,5 @@
 import type { SpecialtyCategories, SpecialtyCategoryLabels } from './types';
+import { ONCOLOGY_ADVERSE_EFFECTS } from '../compute/oncology';
 
 export const oncology: SpecialtyCategories = {
   staging_biomarkers: [
@@ -6,23 +7,23 @@ export const oncology: SpecialtyCategories = {
       heading: 'Primary Diagnosis & Histopathology',
       inputs: [
         {
-          key: 'primarySite',
+          key: 'primarySiteTemplate',
           label: 'Primary Site Template (ICD-O-3)',
           type: 'select',
           options: [
-            'Breast — Invasive Ductal / Lobular Carcinoma',
-            'Lung — Non-Small Cell Lung Cancer (Adenocarcinoma)',
-            'Oral Cavity / Buccal Mucosa — Squamous Cell Carcinoma',
-            'Colon / Rectosigmoid — Colorectal Adenocarcinoma',
-            'Uterine Cervix — Squamous Cell Carcinoma',
-            'Ovary / Fallopian Tube — High-Grade Serous Carcinoma',
-            'Lymph Node — Diffuse Large B-Cell Lymphoma (DLBCL)',
-            'Stomach / GE Junction — Gastric Adenocarcinoma',
-            'Prostate — Acinar Adenocarcinoma',
+            'Breast — Invasive Ductal / Lobular Carcinoma (C50.4)' ,
+            'Lung — Non-Small Cell Lung Cancer (Adenocarcinoma) (C34.1)',
+            'Oral Cavity / Buccal Mucosa — Squamous Cell Carcinoma (C06.0)',
+            'Colon / Rectosigmoid — Colorectal Adenocarcinoma (C18.7)',
+            'Uterine Cervix — Squamous Cell Carcinoma (C53.9)',
+            'Ovary / Fallopian Tube — High-Grade Serous Carcinoma (C56.9)',
+            'Lymph Node — Diffuse Large B-Cell Lymphoma (DLBCL) (C77.9)',
+            'Stomach / GE Junction — Gastric Adenocarcinoma (C16.2)',
+            'Prostate — Acinar Adenocarcinoma (C61.9)',
           ],
         },
-        { key: 'workingDiagnosis', label: 'Working Clinical Diagnosis', type: 'text' },
-        { key: 'histopathSubtype', label: 'Histopathology Subtype', type: 'text' },
+        { key: 'workingClinicalDiagnosis', label: 'Working Clinical Diagnosis', type: 'text' },
+        { key: 'histopathologySubtype', label: 'Histopathology Subtype', type: 'text' },
         {
           key: 'histologicGrade',
           label: 'Histologic Grade',
@@ -126,6 +127,19 @@ export const oncology: SpecialtyCategories = {
           label: 'Karnofsky Performance Scale',
           type: 'text',
           auto: true,
+          options:[
+            "100% — Normal; no complaints, no evidence of disease",
+"90% — Normal activity; minor signs/symptoms",
+"80% — Normal activity with effort; some signs/symptoms",
+"70% — Cares for self; unable to carry on normal activity/work",
+"60% — Requires occasional assistance; cares for most personal needs",
+"50% — Requires considerable assistance and frequent medical care",
+"40% — Disabled; requires special care and assistance",
+"30% — Severely disabled; hospital admission indicated",
+"20% — Very sick; active supportive treatment necessary",
+"10% — Moribund; fatal processes progressing rapidly",
+"0% — Deceased"
+          ]
         },
       ],
     },
@@ -319,8 +333,8 @@ export const oncology: SpecialtyCategories = {
           key: 'ctcaeToxicity',
           label: 'Adverse Events',
           type: 'table',
+          rows: ONCOLOGY_ADVERSE_EFFECTS.map((a) => a.adverseEffect),
           columns: [
-            { key: 'ctcaeTerm', label: 'CTCAE Term', type: 'text' },
             {
               key: 'ctcaeGrade',
               label: 'Grade',
@@ -328,12 +342,11 @@ export const oncology: SpecialtyCategories = {
               options: ['G0', 'G1', 'G2', 'G3', 'G4'],
             },
             {
-              key: 'doseAction',
-              label: 'Dose Action',
-              type: 'select',
-              options: ['Maintain 100%', 'Reduce to 75%', 'Hold'],
+              key: 'clinicalCriteria',
+              label: 'Clinical Criteria',
+              type: 'text',
             },
-            { key: 'management', label: 'Management', type: 'text' },
+            { key: 'recommendedManagement', label: 'Recommended Management', type: 'text' },
           ],
         },
       ],
