@@ -1,4 +1,5 @@
 // Gap 369: lab catalogue governance: range approval, price review, duplicates, import.
+// ADMIN-369: placeholder text, duplicate pairs and review answers.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost } from '@/lib/api';
 import type { LabImportRow } from '@/lib/lab-catalog-import';
@@ -216,13 +217,103 @@ export function usePriceReview() {
   });
 }
 
-export function useDuplicateGroups() {
+// ADMIN-369: answers to review flags (a pair marked different, a range kept).
+export interface ReviewAnswer {
+  id: string;
+  reason: string;
+  at: string;
+  byId: string | null;
+}
+
+export interface DuplicatePair {
+  key: string;
+  testIds: [string, string];
+  testNames: [string, string];
+  /** Why they look like the same test. */
+  reasons: string[];
+  /** Differences worth checking before retiring one. */
+  notes: string[];
+  tests: CatalogueTestBrief[];
+  distinct: ReviewAnswer | null;
+}
+
+export interface RangeReviewRow {
+  key: string;
+  testId: string;
+  testName: string;
+  parameterKey: string;
+  parameterName: string;
+  rangeText: string;
+  unit: string | null;
+  problems: string[];
+  /** ADMIN-369: a "0–X" cut-off can be sent for approval as "≤ X". */
+  suggestUpperOnly?: { refHigh: number; unit: string | null } | null;
+  /** A range change for this line is already waiting for the pathologist. */
+  awaitingApproval?: boolean;
+  acknowledged: ReviewAnswer | null;
+}
+
+export interface PlaceholderRow {
+  testId: string;
+  testName: string;
+  isActive: boolean;
+  field: string;
+  label: string;
+  value: string;
+  clearable: boolean;
+}
+
+export function useDuplicatePairs() {
   return useQuery({
     queryKey: [...root, 'duplicates'],
-    queryFn: async () =>
-      (await apiGet<{ message: string; tests: CatalogueTestBrief[] }[]>('/lab/catalog/duplicates')).data ?? [],
+    queryFn: async () => (await apiGet<DuplicatePair[]>('/lab/catalog/duplicates')).data ?? [],
   });
 }
+
+export function usePlaceholderReview() {
+  return useQuery({
+    queryKey: [...root, 'placeholders'],
+    queryFn: async () => (await apiGet<PlaceholderRow[]>('/lab/catalog/placeholders')).data ?? [],
+  });
+}
+
+export function useRangeReview() {
+  return useQuery({
+    queryKey: [...root, 'range-review'],
+    queryFn: async () => (await apiGet<RangeReviewRow[]>('/lab/catalog/range-review')).data ?? [],
+  });
+}
+
+export const useClearPlaceholders = () =>
+  useCatalogMutation(
+    async (testIds: string[]) =>
+      (
+        await apiPost<{ cleared: { testId: string; testName: string; fields: string[] }[]; changedMeanwhile: number }>(
+          '/lab/catalog/placeholders/clear',
+          { testIds },
+        )
+      ).data,
+  );
+
+export const useMarkDistinct = () =>
+  useCatalogMutation(
+    async (v: { testIds: [string, string]; reason: string }) => (await apiPost('/lab/catalog/duplicates/distinct', v)).data,
+  );
+
+export const useAcknowledgePrice = () =>
+  useCatalogMutation(
+    async (v: { testId: string; panelId: string; reason: string }) =>
+      (await apiPost('/lab/catalog/price-review/acknowledge', v)).data,
+  );
+
+export const useAcknowledgeRange = () =>
+  useCatalogMutation(
+    async (v: { testId: string; parameterKey: string; reason: string }) =>
+      (await apiPost('/lab/catalog/range-review/acknowledge', v)).data,
+  );
+
+export const useRevokeReviewAnswer = () =>
+  useCatalogMutation(async (id: string) => (await apiPost(`/lab/catalog/review-acks/${id}/revoke`)).data);
 
 export function useRetirePreview(retireId: string | null, keepId: string | null) {
   return useQuery({

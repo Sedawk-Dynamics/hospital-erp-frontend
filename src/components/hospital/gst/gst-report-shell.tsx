@@ -210,7 +210,9 @@ export function StatStrip({ stats }: { stats: Stat[] }) {
  * see that the check RAN. A reconciliation that only appears when it fails is
  * indistinguishable from one nobody wired up.
  */
-export function TieBack({ agrees, detail }: { agrees: boolean; detail: string }) {
+export function TieBack({
+  agrees, detail, against = 'the sales register',
+}: { agrees: boolean; detail: string; against?: string }) {
   return (
     <div
       className={`flex items-start gap-2 rounded-md border p-3 text-sm ${
@@ -224,7 +226,7 @@ export function TieBack({ agrees, detail }: { agrees: boolean; detail: string })
       )}
       <div>
         <p className="font-medium">
-          {agrees ? 'Ties back to the sales register' : 'Does NOT tie back to the sales register'}
+          {agrees ? `Ties back to ${against}` : `Does NOT tie back to ${against}`}
         </p>
         <p className="text-xs">{detail}</p>
       </div>

@@ -24,8 +24,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useQuery } from '@tanstack/react-query';
+<<<<<<< HEAD
 import { apiGet, apiClient } from '@/lib/api';
 import type { UserListItem, RoleOption } from '@/hooks/use-users';
+=======
+import { Link2 } from 'lucide-react';
+import { apiGet } from '@/lib/api';
+import { useLinkedAccount, type UserListItem, type RoleOption } from '@/hooks/use-users';
+import { useDebounce } from '@/hooks/use-debounce';
+>>>>>>> origin/Admin-Frontend-branch
 import { formatRoleName, staffRoles } from '@/lib/utils';
 import { DOCTOR_SPECIALTIES, specialtyLabel } from '@/lib/constants/specialities/doctor-specialties';
 
@@ -103,7 +110,12 @@ interface UserFormDialogProps {
   roles: RoleOption[];
   isSubmitting: boolean;
   onSubmit: (data: UserFormData) => void;
+  /** Check whether the email already works in another hospital of the same
+   *  owner (gap #002). Only the hospital's own Users page sets this. */
+  linkAccounts?: boolean;
 }
+
+const isEmail = (value: string) => z.string().email().safeParse(value).success;
 
 // ============================================================
 // Component
@@ -116,6 +128,7 @@ export function UserFormDialog({
   roles,
   isSubmitting,
   onSubmit,
+  linkAccounts = false,
 }: UserFormDialogProps) {
   const isEditMode = !!user;
 
@@ -180,6 +193,17 @@ export function UserFormDialog({
     enabled: open && isDoctorSelected,
   });
 
+  // Same person, another hospital (gap #002). If this email already works in
+  // another hospital of the same owner, the new account keeps the password
+  // used there: one sign-in, a card for each hospital, and each hospital still
+  // sees only its own data.
+  const typedEmail = (watch('email') ?? '').trim();
+  const lookupEmail = useDebounce(typedEmail, 400);
+  const lookupOn = open && !isEditMode && linkAccounts && isEmail(lookupEmail);
+  const linked = useLinkedAccount(lookupEmail, lookupOn);
+  const linkedHospitals = lookupOn && lookupEmail === typedEmail ? linked.data?.hospitals ?? [] : [];
+  const isLinked = linkedHospitals.length > 0;
+
   const departmentId = watch('departmentId');
   const specialty = watch('specialty');
 
@@ -232,9 +256,11 @@ export function UserFormDialog({
   }, [open, user, reset]);
 
   const handleFormSubmit = (data: UserFormData) => {
-    if (!isEditMode && (!data.password || data.password.length < 8)) {
+    if (!isEditMode && !isLinked && (!data.password || data.password.length < 8)) {
+      setError('password', { message: 'Password must be at least 8 characters' });
       return;
     }
+<<<<<<< HEAD
     // Issuing council + license expiry are mandatory for doctors only.
     if (isDoctorSelected) {
       let hasError = false;
@@ -249,6 +275,12 @@ export function UserFormDialog({
       if (hasError) return;
     }
     onSubmit(data);
+=======
+    // A linked account keeps the password the person already uses. Never send
+    // one typed before the check came back: a different password would leave
+    // the two accounts unlinked.
+    onSubmit(isLinked ? { ...data, password: '' } : data);
+>>>>>>> origin/Admin-Frontend-branch
   };
 
   const toggleRole = (roleId: string) => {
@@ -331,6 +363,56 @@ export function UserFormDialog({
             </div>
           </div>
 
+<<<<<<< HEAD
+=======
+          {/* Email */}
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" {...register('email')} />
+            {errors.email && (
+              <p className="text-xs text-destructive">{errors.email.message}</p>
+            )}
+          </div>
+
+          {isLinked && (
+            <div
+              role="status"
+              className="flex gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-on-surface-variant"
+            >
+              <Link2 className="h-4 w-4 shrink-0 text-primary" />
+              <p>
+                This person already works in{' '}
+                <span className="font-semibold text-on-surface">{linkedHospitals.join(', ')}</span>. They will sign
+                in with the password they use there and pick which hospital to open. Each hospital sees only its
+                own patients and records.
+              </p>
+            </div>
+          )}
+
+          {/* Phone */}
+          <div className="space-y-1.5">
+            <Label htmlFor="phone">Phone (optional)</Label>
+            <Input id="phone" {...register('phone')} />
+          </div>
+
+          {/* Password - only in create mode, and not for someone who already
+              works in another hospital of the same owner */}
+          {!isEditMode && !isLinked && (
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                {...register('password')}
+                placeholder="Min 8 characters"
+              />
+              {errors.password && (
+                <p className="text-xs text-destructive">{errors.password.message}</p>
+              )}
+            </div>
+          )}
+
+>>>>>>> origin/Admin-Frontend-branch
           {/* Roles */}
           <div className="space-y-2 rounded-md border p-4">
             <Label>Roles</Label>

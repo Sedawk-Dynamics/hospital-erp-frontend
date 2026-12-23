@@ -20,6 +20,9 @@ const protectedPrefixes = [
   '/counsellor',
   '/doctor',
   '/my-hospitals',
+  '/owner-home',
+  '/combined-kpis',
+  '/copy-masters',
 ];
 
 export function middleware(request: NextRequest) {
@@ -59,6 +62,9 @@ export const config = {
     '/counsellor/:path*',
     '/doctor/:path*',
     '/my-hospitals',
+    '/owner-home',
+    '/combined-kpis',
+    '/copy-masters',
     '/subscription-expired',
     '/manage-subscription',
     '/my-account',

@@ -72,7 +72,7 @@ export const IRN_CANCEL_REASONS: { value: '1' | '2' | '3' | '4'; label: string }
 const statusKey = ['gst-portal', 'status'] as const;
 
 /** The roles the server lets manage GST registration, credentials and IRNs. */
-export const GST_MANAGER_ROLES = ['super_admin', 'admin', 'billing_admin'];
+export const GST_MANAGER_ROLES = ['super_admin', 'admin', 'hospital_manager', 'billing_admin'];
 
 export function useCanManageGst(): boolean {
   const user = useAuthStore((s) => s.user);

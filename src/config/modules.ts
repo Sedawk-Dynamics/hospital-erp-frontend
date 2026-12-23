@@ -1,5 +1,6 @@
 import {
   Building2,
+  ConciergeBell,
   FileSpreadsheet,
   FlaskConical,
   ScanLine,
@@ -42,6 +43,7 @@ import {
   MessageSquare,
   type LucideIcon,
   Calculator,
+  Syringe,
 } from 'lucide-react';
 import type { ModuleKey } from '@/stores/module-store';
 
@@ -76,16 +78,20 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       { label: 'Patients', href: '/hospital/patients', icon: Users },
       { label: 'Patient Home', href: '/hospital/ip', icon: BedDouble },
       { label: 'Walk In', href: '/hospital/walkin', icon: Users },
+      // Item 028: search → book / walk-in → token → bill → print on one screen.
+      // The front desk also gets it as their Home; the cashier and the hospital
+      // admin reach it here (admin roles always pass restrictTo).
+      { label: 'Front Desk', href: '/hospital/front-desk', icon: ConciergeBell, restrictTo: ['front_desk', 'cashier'] },
       { label: 'Hospital Billing', href: '/hospital/billing', icon: Receipt },
       { label: 'Billing Transaction', href: '/hospital/transactions', icon: ArrowLeftRight },
       { label: 'Reports', href: '/hospital/reports', icon: BarChart3 },
       // The accounts/GST team owns these; the endpoints are gated on
       // billing:approve, which is why the entry is not shown to a doctor.
-      { label: 'GST Reports', href: '/hospital/gst-reports', icon: FileSpreadsheet, restrictTo: ['admin', 'super_admin', 'billing_admin', 'insurance_staff', 'front_desk'] },
+      { label: 'GST Reports', href: '/hospital/gst-reports', icon: FileSpreadsheet, restrictTo: ['admin', 'hospital_manager', 'super_admin', 'billing_admin', 'insurance_staff', 'front_desk'] },
       // #262: Finance has no inventory module, so it gets the same screen here.
       { label: 'Retired GST rates', href: '/hospital/retired-gst', icon: Percent, restrictTo: ['billing_admin'] },
       { label: 'Settings', href: '/hospital/settings', icon: Settings },
-      { label: 'PDF Builder', href: '/hospital/pdf-builder', icon: FileText, restrictTo: ['admin', 'super_admin'] },
+      { label: 'PDF Builder', href: '/hospital/pdf-builder', icon: FileText, restrictTo: ['admin', 'hospital_manager', 'super_admin'] },
       { label: 'Dashboard', href: '/hospital/dashboard', icon: LayoutDashboard },
     ],
   },
@@ -201,6 +207,10 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       { label: 'Registry', href: '/doctor/registry', icon: FileBarChart },
       { label: 'MRD', href: '/doctor/mrd', icon: FolderArchive },
       { label: 'OT List', href: '/doctor/ot-list', icon: HeartPulse },
+      // The OT desk's scheduling screen: book, approve, (re)schedule any case.
+      { label: 'OT Scheduling', href: '/doctor/ot-schedule', icon: Scissors },
+      // Surgeries that name this doctor as the anaesthetist.
+      { label: 'My Anaesthesia Cases', href: '/doctor/anaesthesia', icon: Syringe },
       // The request endpoint was always open to doctors, but the only way in
       // was a row icon inside an OT-case dialog — so QA reported the action as
       // missing. This is its entry point.
@@ -269,7 +279,7 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       { label: 'Drug Orders', href: '/inventory/drug-purchase-orders', icon: ShoppingCart },
       { label: 'Drug GST', href: '/inventory/drug-gst', icon: FileText },
       // #262: medicines on a GST rate that is no longer legal, and the rate-list import.
-      { label: 'Retired GST rates', href: '/inventory/retired-gst', icon: Percent, restrictTo: ['admin', 'super_admin', 'pharmacy_admin', 'inventory_manager'] },
+      { label: 'Retired GST rates', href: '/inventory/retired-gst', icon: Percent, restrictTo: ['admin', 'hospital_manager', 'super_admin', 'pharmacy_admin', 'inventory_manager'] },
       { label: 'Reports', href: '/inventory/reports', icon: BarChart3 },
       { label: 'Audit Logs', href: '/inventory/audit-logs', icon: FileCheck },
       { label: 'Settings', href: '/inventory/settings', icon: Settings },

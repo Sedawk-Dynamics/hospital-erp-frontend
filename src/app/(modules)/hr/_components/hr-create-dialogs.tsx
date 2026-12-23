@@ -28,7 +28,7 @@ import {
 export function useCanManageHr(): boolean {
   const { user } = useAuthStore();
   const roles = user?.roles ?? (user?.role?.name ? [user.role.name] : []);
-  return roles.some((r) => r === 'hr_staff' || r === 'admin' || r === 'super_admin');
+  return roles.some((r) => r === 'hr_staff' || r === 'admin' || r === 'hospital_manager' || r === 'super_admin');
 }
 
 const selectCls = 'w-full rounded-md border bg-background px-3 py-2 text-sm';

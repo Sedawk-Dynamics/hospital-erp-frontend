@@ -315,6 +315,21 @@ export const reportCategories: ReportCategory[] = [
           { key: 'balanceDue', label: 'Outstanding', align: 'right' },
         ],
       },
+      {
+        // Gap 036: every patient form filled in, and the version it was filled on.
+        label: 'Patient Forms Submitted',
+        endpoint: '/forms/submissions',
+        dateParams: { from: 'from', to: 'to' },
+        columns: [
+          { key: 'createdAt', label: 'Submitted' },
+          { key: 'mrn', label: 'UHID', get: patientMrn },
+          { key: 'patient', label: 'Patient', get: patientName },
+          { key: 'form', label: 'Form', get: (r) => (nested(r, 'form')?.name as string) ?? '-' },
+          { key: 'formVersion', label: 'Version', get: (r) => (r.formVersion != null ? `v${r.formVersion}` : '-') },
+          { key: 'submittedBy', label: 'Submitted by', get: (r) => fullName(nested(r, 'submittedBy')) },
+        ],
+        note: 'Open Hospital Settings → Patient Forms → Submissions to read a filled form.',
+      },
     ],
   },
   {

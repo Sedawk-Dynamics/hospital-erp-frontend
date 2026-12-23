@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { usePatient, useUpdatePatient } from '@/hooks/use-hospital';
 import { formatDate, toInputDateStr, getCurrentISTDate, isFutureDate } from '@/lib/date-utils';
+import { getApiErrorMessage } from '@/lib/utils';
 import { NursingFormsPanel } from '@/components/doctor/nursing-forms-panel';
 
 // ============================================================
@@ -60,6 +61,24 @@ const patientEditSchema = z.object({
 });
 
 type PatientEditFormData = z.infer<typeof patientEditSchema>;
+
+/**
+ * The form keeps an empty box as '', but the server clears a field with null
+ * and rejects '' for the pick-lists (blood group, marital status) and the date
+ * of birth. So a blank field goes as null, except:
+ *  - date of birth, which the server cannot clear, is left out;
+ *  - email, which the server clears with '' and rejects null for, stays ''.
+ */
+export function toPatientUpdate(data: PatientEditFormData): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    const blank = value === undefined || (typeof value === 'string' && value.trim() === '');
+    if (!blank) payload[key] = value;
+    else if (key === 'email') payload[key] = '';
+    else if (key !== 'dateOfBirth') payload[key] = null;
+  }
+  return payload;
+}
 
 // ============================================================
 // Constants
@@ -199,11 +218,11 @@ export function PatientDetailDialog({
   const onSubmit = async (data: PatientEditFormData) => {
     if (!patientId) return;
     try {
-      await updatePatient.mutateAsync({ id: patientId, data });
+      await updatePatient.mutateAsync({ id: patientId, data: toPatientUpdate(data) });
       toast.success('Patient updated successfully');
       setIsEditing(false);
-    } catch {
-      toast.error('Failed to update patient');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to update patient'));
     }
   };
 

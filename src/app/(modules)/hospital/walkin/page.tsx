@@ -1,15 +1,12 @@
 'use client';
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
-import { toInputDateStr, getCurrentISTTime } from '@/lib/date-utils';
+import { useState, useCallback, useMemo } from 'react';
+import { toInputDateStr, formatDate } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   UserPlus,
-  Loader2,
-  UserRound,
   Plus,
   CalendarCheck,
   Clock,
@@ -18,17 +15,8 @@ import {
   CircleCheckBig,
 } from 'lucide-react';
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -36,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 
 import { FrontDeskRegisterDialog } from '@/components/hospital/frontdesk-register-dialog';
 import { CreateAppointmentDialog } from '@/components/hospital/create-appointment-dialog';
@@ -45,31 +32,8 @@ import {
   useOPAppointments,
   useAppointmentStats,
   useDoctorsList,
-  usePatientSearch,
 } from '@/hooks/use-hospital';
-import { apiPost, apiPatch } from '@/lib/api';
-import type { Patient, Appointment, DoctorProfile } from '@/types';
-import { fullName } from '@/lib/person-name';
-
-// ============================================================
-// Helper: format HH:MM from a Date
-// ============================================================
-
-function formatHHMM(date: Date): string {
-  const h = date.getHours().toString().padStart(2, '0');
-  const m = date.getMinutes().toString().padStart(2, '0');
-  return `${h}:${m}`;
-}
-
-function addMinutes(timeStr: string, mins: number): string {
-  const [h, m] = timeStr.split(':').map(Number);
-  const d = new Date();
-  d.setHours(h, m + mins, 0, 0);
-  // Never wrap past midnight — 23:50 + 15 must not become 00:05, which reads
-  // as a slot that already ended.
-  if (h * 60 + m + mins >= 24 * 60) return '23:59';
-  return formatHHMM(d);
-}
+import type { Appointment, DoctorProfile } from '@/types';
 
 // ============================================================
 // Stat Card Component
@@ -96,296 +60,16 @@ function StatCard({ icon, label, value, color }: StatCardProps) {
   );
 }
 
-// ============================================================
-// Walk-In Creation Dialog
-// ============================================================
-
-interface WalkInDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  doctors: { id: string; name: string; specialization?: string }[];
-  doctorsLoading: boolean;
-}
-
-function WalkInDialog({ open, onOpenChange, doctors, doctorsLoading }: WalkInDialogProps) {
-  const queryClient = useQueryClient();
-
-  // Patient search
-  const [patientQuery, setPatientQuery] = useState('');
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
-  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
-
-  // Doctor
-  const [selectedDoctorId, setSelectedDoctorId] = useState('');
-
-  // Submission
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const { data: patients, isLoading: patientsLoading } = usePatientSearch(patientQuery);
-
-  // Reset on close
-  useEffect(() => {
-    if (!open) {
-      setPatientQuery('');
-      setSelectedPatient(null);
-      setShowPatientDropdown(false);
-      setSelectedDoctorId('');
-      setIsSubmitting(false);
-    }
-  }, [open]);
-
-  const handleSelectPatient = useCallback((patient: Patient) => {
-    setSelectedPatient(patient);
-    setPatientQuery(`${fullName(patient)} (${patient.mrn})`);
-    setShowPatientDropdown(false);
-  }, []);
-
-  const handlePatientInputChange = useCallback(
-    (value: string) => {
-      setPatientQuery(value);
-      setShowPatientDropdown(value.length >= 2);
-      if (selectedPatient) {
-        setSelectedPatient(null);
-      }
-    },
-    [selectedPatient]
-  );
-
-  const handleSubmit = async () => {
-    if (!selectedPatient) {
-      toast.error('Please select a patient');
-      return;
-    }
-    if (!selectedDoctorId) {
-      toast.error('Please select a doctor');
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    try {
-      const now = new Date();
-      // Hospital (IST) wall-clock time, matching the IST date below — the
-      // browser's own clock may be in another zone (gap 330).
-      const startTime = getCurrentISTTime();
-      const endTime = addMinutes(startTime, 15);
-      const appointmentDate = toInputDateStr(now);
-
-      // Step 1: Create appointment
-      const aptResponse = await apiPost<Appointment>('/appointments', {
-        patientId: selectedPatient.id,
-        doctorId: selectedDoctorId,
-        appointmentDate,
-        startTime,
-        endTime,
-        type: 'consultation',
-        priority: 'normal',
-      });
-
-      const appointment = aptResponse.data;
-      if (!appointment?.id) {
-        throw new Error('Failed to create appointment');
-      }
-
-      // Step 2: Generate queue token
-      let tokenNumber: string | number = '';
-      try {
-        const queueResponse = await apiPost<{ tokenNumber: string | number }>(
-          `/appointments/${appointment.id}/queue`
-        );
-        tokenNumber = queueResponse.data?.tokenNumber ?? '';
-      } catch {
-        // Queue token generation is optional — continue without it
-      }
-
-      // Step 3: Update status to checked_in
-      try {
-        await apiPatch(`/appointments/${appointment.id}/status`, {
-          status: 'checked_in',
-        });
-      } catch {
-        // Status update failure is non-critical
-      }
-
-      // Step 4: Invalidate queries
-      queryClient.invalidateQueries({ queryKey: ['hospital', 'op-appointments'] });
-      queryClient.invalidateQueries({ queryKey: ['hospital', 'appointment-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['hospital', 'walkin-appointments'] });
-      queryClient.invalidateQueries({ queryKey: ['hospital', 'doctor-queue'] });
-
-      // Step 5: Success toast
-      toast.success(
-        tokenNumber
-          ? `Walk-in registered — Token #${tokenNumber}`
-          : 'Walk-in registered successfully'
-      );
-
-      onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Failed to register walk-in');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-headline text-lg font-bold">New Walk-In</DialogTitle>
-          <DialogDescription className="font-label text-sm text-on-surface-variant">
-            Register a walk-in patient for immediate consultation.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-5 py-2">
-          {/* Patient Search */}
-          <div className="space-y-1.5">
-            <Label className="font-label text-xs font-semibold text-on-surface-variant">
-              Patient <span className="text-red-500">*</span>
-            </Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant/60" />
-              <Input
-                placeholder="Search by name, MRN, or phone..."
-                value={patientQuery}
-                onChange={(e) => handlePatientInputChange(e.target.value)}
-                onFocus={() => {
-                  if (patientQuery.length >= 2 && !selectedPatient) {
-                    setShowPatientDropdown(true);
-                  }
-                }}
-                className="bg-surface-container-low border-none rounded-xl pl-10 pr-4 py-2.5 font-label text-sm focus:ring-2 focus:ring-primary/20 transition-all outline-none placeholder:text-on-surface-variant/60"
-              />
-
-              {/* Dropdown */}
-              {showPatientDropdown && (
-                <div className="absolute z-50 mt-1 w-full rounded-xl border border-surface-container bg-surface-container-lowest shadow-lg max-h-48 overflow-y-auto">
-                  {patientsLoading ? (
-                    <div className="flex items-center justify-center py-4">
-                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    </div>
-                  ) : !patients || patients.length === 0 ? (
-                    <p className="px-4 py-3 font-label text-sm text-on-surface-variant">
-                      No patients found
-                    </p>
-                  ) : (
-                    patients.map((patient) => (
-                      <button
-                        key={patient.id}
-                        type="button"
-                        onClick={() => handleSelectPatient(patient)}
-                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-container-low transition-colors"
-                      >
-                        <Avatar className="h-8 w-8">
-                          <AvatarFallback className="bg-primary/10 text-primary font-label text-xs font-bold">
-                            {patient.firstName?.[0]}
-                            {patient.lastName?.[0]}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <p className="font-label text-sm font-semibold truncate">
-                            {patient.firstName} {patient.lastName}
-                          </p>
-                          <p className="font-label text-[10px] text-on-surface-variant">
-                            {patient.mrn} &middot; {patient.phone}
-                          </p>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Selected patient chip */}
-            {selectedPatient && (
-              <div className="flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/10 px-3 py-2">
-                <UserRound className="h-4 w-4 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-label text-sm font-semibold truncate">
-                    {selectedPatient.firstName} {selectedPatient.lastName}
-                  </p>
-                  <p className="font-label text-[10px] text-on-surface-variant">
-                    {selectedPatient.mrn} &middot; {selectedPatient.phone}
-                    {selectedPatient.gender ? ` &middot; ${selectedPatient.gender}` : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedPatient(null);
-                    setPatientQuery('');
-                  }}
-                  className="text-on-surface-variant/60 hover:text-on-surface-variant text-xs"
-                >
-                  &times;
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Doctor Select */}
-          <div className="space-y-1.5">
-            <Label className="font-label text-xs font-semibold text-on-surface-variant">
-              Doctor <span className="text-red-500">*</span>
-            </Label>
-            <Select
-              value={selectedDoctorId}
-              onValueChange={(value) => setSelectedDoctorId(value ?? '')}
-            >
-              <SelectTrigger className="bg-surface-container-low border-none rounded-xl font-label text-sm focus:ring-2 focus:ring-primary/20">
-                <SelectValue placeholder={doctorsLoading ? 'Loading doctors...' : 'Select doctor'} />
-              </SelectTrigger>
-              <SelectContent>
-                {doctors.map((doc) => (
-                  <SelectItem key={doc.id} value={doc.id}>
-                    <span className="font-label text-sm">
-                      {doc.name}
-                      {doc.specialization && (
-                        <span className="text-on-surface-variant ml-1">
-                          ({doc.specialization})
-                        </span>
-                      )}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isSubmitting}
-            className="rounded-xl font-label text-sm"
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting || !selectedPatient || !selectedDoctorId}
-            className="bg-primary text-white font-label font-bold text-sm px-6 rounded-xl hover:shadow-lg transition-shadow"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                Registering...
-              </>
-            ) : (
-              <>
-                <Plus className="mr-1.5 h-4 w-4" />
-                Register Walk-In
-              </>
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
+const STATUS_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'pending_payment', label: 'Pending Payment' },
+  { value: 'booked', label: 'Booked' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'checked_in', label: 'Checked In' },
+  { value: 'in_consultation', label: 'In Consultation' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
 
 // ============================================================
 // Main Page Component
@@ -394,20 +78,28 @@ function WalkInDialog({ open, onOpenChange, doctors, doctorsLoading }: WalkInDia
 export default function WalkInPage() {
   const queryClient = useQueryClient();
 
-  // Filters
+  // Filters. The list opens on everyone for the day: it used to open on
+  // "Booked", which hid patients waiting to pay, checked in or with the doctor
+  // and then said "No walk-in entries found" over a day that had patients.
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('booked');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [selectedDoctor, setSelectedDoctor] = useState('all');
   const [selectedDate, setSelectedDate] = useState(toInputDateStr());
   const [page, setPage] = useState(1);
 
-  // Dialogs
+  // Dialogs. "Register Patient" and "New Walk In" open the same registration
+  // form the OP board and the front-desk dashboard use.
   const [createPatientOpen, setCreatePatientOpen] = useState(false);
   const [walkInDialogOpen, setWalkInDialogOpen] = useState(false);
   const [bookAppointmentOpen, setBookAppointmentOpen] = useState(false);
 
   // Data
-  const { data: appointmentsData, isLoading: appointmentsLoading } = useOPAppointments({
+  const {
+    data: appointmentsData,
+    isLoading: appointmentsLoading,
+    isError: appointmentsFailed,
+    refetch: refetchAppointments,
+  } = useOPAppointments({
     page,
     limit: 50,
     date: selectedDate,
@@ -416,9 +108,9 @@ export default function WalkInPage() {
     search: search || undefined,
   });
 
-  const { data: stats, isLoading: statsLoading } = useAppointmentStats(selectedDate);
+  const { data: stats } = useAppointmentStats(selectedDate);
 
-  const { data: doctorsRaw, isLoading: doctorsLoading } = useDoctorsList();
+  const { data: doctorsRaw } = useDoctorsList();
 
   const doctors = useMemo(
     () =>
@@ -452,17 +144,6 @@ export default function WalkInPage() {
     setPage(1);
   }, []);
 
-  const STATUS_FILTERS = [
-    { value: 'all', label: 'All' },
-    { value: 'pending_payment', label: 'Pending Payment' },
-    { value: 'booked', label: 'Booked' },
-    { value: 'confirmed', label: 'Confirmed' },
-    { value: 'checked_in', label: 'Checked In' },
-    { value: 'in_consultation', label: 'In Consultation' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'cancelled', label: 'Cancelled' },
-  ];
-
   const handleDoctorChange = useCallback((value: string | null) => {
     setSelectedDoctor(value ?? 'all');
     setPage(1);
@@ -472,6 +153,50 @@ export default function WalkInPage() {
     setSelectedDate(e.target.value);
     setPage(1);
   }, []);
+
+  const clearFilters = useCallback(() => {
+    setStatusFilter('all');
+    setSelectedDoctor('all');
+    setSearch('');
+    setPage(1);
+  }, []);
+
+  // An empty list says why it is empty and what to do about it: the filters
+  // hiding the day's patients (with a way to clear them), or nobody yet (with
+  // the button that registers the first one).
+  const dayText =
+    selectedDate === toInputDateStr() ? 'today' : `on ${formatDate(selectedDate)}`;
+  const statusLabel = STATUS_FILTERS.find((f) => f.value === statusFilter)?.label;
+  const doctorName = doctors.find((d) => d.id === selectedDoctor)?.name;
+  const narrowed = statusFilter !== 'all' || selectedDoctor !== 'all' || !!search;
+  const dayTotal = stats?.all ?? 0;
+
+  const emptyMessage = narrowed ? (
+    <div className="space-y-3">
+      <p>
+        No {statusFilter !== 'all' ? `“${statusLabel}” ` : ''}patients
+        {doctorName ? ` for ${doctorName}` : ''}
+        {search ? ` matching “${search}”` : ''} {dayText}.
+      </p>
+      {dayTotal > 0 && (
+        <p className="text-xs">
+          {dayTotal} {dayTotal === 1 ? 'patient is' : 'patients are'} on the list {dayText} — the
+          filters above are hiding {dayTotal === 1 ? 'them' : 'them all'}.
+        </p>
+      )}
+      <Button variant="outline" size="sm" onClick={clearFilters}>
+        Show all patients {dayText}
+      </Button>
+    </div>
+  ) : (
+    <div className="space-y-3">
+      <p>No patients {selectedDate === toInputDateStr() ? 'yet today' : dayText}.</p>
+      <Button size="sm" onClick={() => setWalkInDialogOpen(true)}>
+        <Plus className="h-4 w-4 mr-1.5" />
+        New Walk In
+      </Button>
+    </div>
+  );
 
   return (
     <div className="space-y-4 animate-fade-in-up">
@@ -592,7 +317,9 @@ export default function WalkInPage() {
         {/* Doctor filter */}
         <Select value={selectedDoctor} onValueChange={handleDoctorChange}>
           <SelectTrigger className="w-[200px] bg-surface-container-low border-none rounded-xl font-label text-sm focus:ring-2 focus:ring-primary/20">
-            <SelectValue placeholder="All Doctors" />
+            <SelectValue placeholder="All Doctors">
+              {(v: string) => (v === 'all' ? 'All Doctors' : (doctors.find((d) => d.id === v)?.name ?? 'All Doctors'))}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Doctors</SelectItem>
@@ -619,12 +346,14 @@ export default function WalkInPage() {
       <AppointmentTable
         appointments={appointments as unknown as Appointment[]}
         isLoading={appointmentsLoading}
+        isError={appointmentsFailed}
+        onRetry={() => void refetchAppointments()}
         page={page}
         totalPages={meta?.totalPages ?? 1}
         total={meta?.total ?? 0}
         onPageChange={setPage}
         showToken
-        emptyMessage='No walk-in entries found. Click "New Walk In" to register a patient.'
+        emptyMessage={emptyMessage}
         onChanged={() => {
           queryClient.invalidateQueries({ queryKey: ['hospital'] });
           queryClient.invalidateQueries({ queryKey: ['front-desk'] });

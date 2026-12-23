@@ -3,7 +3,7 @@ import { PharmacyAdminGuard } from '@/components/pharmacy/pharmacy-admin-guard';
 
 import { useState } from 'react';
 import {
-  BookOpenText, RefreshCw, ArrowDownToLine, ArrowUpFromLine, Undo2, Boxes,
+  BookOpenText, RefreshCw, ArrowDownToLine, ArrowUpFromLine, Boxes,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/shared/empty-state';
 import { cn } from '@/lib/utils';
 import { formatDateTimeAmPm, toInputDateStr } from '@/lib/date-utils';
-import { useStockLedger, type StockLedgerMovement } from '@/hooks/use-pharmacy';
+import { useStockLedger, useFormulary, type StockLedgerMovement } from '@/hooks/use-pharmacy';
 
 // 349: every movement the log records — sales and transfers included.
 const MOVEMENT_LABEL: Record<StockLedgerMovement, string> = {
@@ -74,10 +74,17 @@ function StockLedgerPageInner() {
   });
   const [to, setTo] = useState(() => toInputDateStr());
   const [page, setPage] = useState(1);
+  // ADMIN-349: one item's ledger — its closing is that item's live stock and
+  // each row carries a running balance.
+  const [drugSearch, setDrugSearch] = useState('');
+  const [drugId, setDrugId] = useState('');
+  const [drugName, setDrugName] = useState('');
+  const { data: drugHits } = useFormulary({ search: drugSearch.trim() || undefined, limit: 30 });
 
   const { data, isLoading, refetch } = useStockLedger({
     fromDate: from || undefined,
     toDate: to || undefined,
+    drugId: drugId || undefined,
     page,
     limit: 50,
   });
@@ -111,14 +118,66 @@ function StockLedgerPageInner() {
           <label className="text-xs font-medium">To</label>
           <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="w-40" />
         </div>
+        <div>
+          <label htmlFor="ledger-drug-search" className="text-xs font-medium">Find item</label>
+          <Input
+            id="ledger-drug-search"
+            value={drugSearch}
+            onChange={(e) => setDrugSearch(e.target.value)}
+            placeholder="Medicine name"
+            className="w-48"
+          />
+        </div>
+        <div>
+          <label htmlFor="ledger-drug" className="text-xs font-medium">Item</label>
+          <select
+            id="ledger-drug"
+            value={drugId}
+            onChange={(e) => {
+              setDrugId(e.target.value);
+              setDrugName(e.target.selectedOptions[0]?.text ?? '');
+              setPage(1);
+            }}
+            className="block h-9 w-56 rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">All items</option>
+            {/* Keep the chosen item listed after the search text changes. */}
+            {drugId && !(drugHits?.data ?? []).some((d) => d.id === drugId) && (
+              <option value={drugId}>{drugName}</option>
+            )}
+            {(drugHits?.data ?? []).map((d) => (
+              <option key={d.id} value={d.id}>{d.drugName}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      {/* ADMIN-349: the tiles are the equation itself — opening + in − out =
+          closing. "Received", "sold" and "returned" alone did not add up, as
+          transfers, ward issues and adjustments sat in neither. */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatTile label="Opening stock" value={data?.summary.openingStock ?? '—'} icon={Boxes} tone="teal" />
-        <StatTile label="Received (in period)" value={data?.summary.totalReceived ?? '—'} icon={ArrowDownToLine} tone="emerald" />
-        <StatTile label="Dispensed / sold" value={data?.summary.totalDispensed ?? '—'} icon={ArrowUpFromLine} tone="blue" />
-        <StatTile label="Returned (restocked)" value={data?.summary.totalReturned ?? '—'} icon={Undo2} tone="amber" />
-        <StatTile label="Closing stock" value={data?.summary.closingStock ?? '—'} icon={Boxes} tone="teal" />
+        <StatTile
+          label="In (period)"
+          value={data?.summary.totalIn ?? '—'}
+          sub={data ? `Received ${data.summary.totalReceived} · returned ${data.summary.totalReturned}` : undefined}
+          icon={ArrowDownToLine}
+          tone="emerald"
+        />
+        <StatTile
+          label="Out (period)"
+          value={data?.summary.totalOut ?? '—'}
+          sub={data ? `Sold / dispensed ${data.summary.totalDispensed}` : undefined}
+          icon={ArrowUpFromLine}
+          tone="blue"
+        />
+        <StatTile
+          label="Closing stock"
+          value={data?.summary.closingStock ?? '—'}
+          sub={data && data.summary.closingStock === data.summary.liveStock ? 'Matches live stock' : undefined}
+          icon={Boxes}
+          tone="teal"
+        />
       </div>
 
       {/* 349: the closing is anchored on live stock; say so, and say when part of
@@ -129,8 +188,8 @@ function StockLedgerPageInner() {
           row below names its own unit. Live stock now: {data.summary.liveStock} unit(s)
           {data.summary.expiredOnHand > 0 ? ` (${data.summary.expiredOnHand} expired, not yet written off)` : ''}.
           {data.summary.reconstructedBefore && (
-            <> Movements before {formatDateTimeAmPm(data.summary.reconstructedBefore)} are rebuilt from bills, receipts and
-              returns; transfers and adjustments from that time are not itemised and sit in the opening balance.</>
+            <> Movements before {formatDateTimeAmPm(data.summary.reconstructedBefore)} are rebuilt from bills, receipts,
+              returns and transfers; adjustments from that time are not itemised and sit in the opening balance.</>
           )}
         </p>
       )}
@@ -155,6 +214,8 @@ function StockLedgerPageInner() {
                   <TableHead>Movement</TableHead>
                   <TableHead>Drug</TableHead>
                   <TableHead>Batch</TableHead>
+                  {/* ADMIN-349: the bill / transfer / return number of each movement. */}
+                  <TableHead>Document</TableHead>
                   <TableHead className="text-right">In</TableHead>
                   <TableHead className="text-right">Out</TableHead>
                   {showBalance && <TableHead className="text-right">Balance</TableHead>}
@@ -176,6 +237,7 @@ function StockLedgerPageInner() {
                     </TableCell>
                     <TableCell className="font-medium text-sm">{e.drugName}</TableCell>
                     <TableCell className="font-mono text-xs">{e.batchNumber}</TableCell>
+                    <TableCell className="font-mono text-xs whitespace-nowrap">{e.documentNumber ?? '-'}</TableCell>
                     <TableCell className="text-right text-sm text-emerald-700 font-semibold">
                       {e.quantityIn > 0 ? `+${e.quantityText ?? e.quantityIn}` : ''}
                     </TableCell>
@@ -213,10 +275,11 @@ function StockLedgerPageInner() {
 }
 
 function StatTile({
-  label, value, icon: Icon, tone,
+  label, value, sub, icon: Icon, tone,
 }: {
   label: string;
   value: string | number;
+  sub?: string;
   icon: React.ComponentType<{ className?: string }>;
   tone: 'emerald' | 'blue' | 'amber' | 'teal';
 }) {
@@ -232,6 +295,7 @@ function StatTile({
         <div>
           <p className="text-[10px] uppercase tracking-wide">{label}</p>
           <p className="font-headline text-2xl font-bold mt-1">{value}</p>
+          {sub && <p className="text-[10px] mt-0.5 opacity-80">{sub}</p>}
         </div>
         <Icon className="size-6" />
       </div>

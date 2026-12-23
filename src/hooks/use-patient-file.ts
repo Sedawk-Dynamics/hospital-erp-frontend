@@ -47,7 +47,17 @@ export interface PatientFilePerson {
   updatedAt: string;
 }
 
+/** Gap 031: duplicate records merged together. */
+export interface PatientFileMerge {
+  /** Set on a duplicate that was merged away: the record that now holds everything. */
+  mergedInto: { id: string; mrn: string; mergedAt: string | null } | null;
+  /** On a kept record: the MRNs merged into it, which still find it. */
+  previousRecords: Array<{ id: string; mrn: string; mergedAt: string | null }>;
+}
+
 export interface PatientFile {
+  /** Absent from servers older than gap 031. */
+  merge?: PatientFileMerge;
   access: PatientFileAccess;
   patient: PatientFilePerson;
   portalAccount: {

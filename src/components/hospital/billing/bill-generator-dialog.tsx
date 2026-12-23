@@ -51,12 +51,14 @@ import {
   type ChargeRow,
   type ChargeSource,
 } from '@/hooks/use-hospital';
-import { useAddIpCharge } from '@/hooks/use-ip-ledger';
+import { useAddIpCharge, useAdmissionLedger } from '@/hooks/use-ip-ledger';
+import { SurgeryCostCard } from '@/components/ot/surgery-cost-card';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiPost } from '@/lib/api';
 import { formatINR } from '@/lib/money';
 
 interface BackendBill {
+  admissionId?: string | null;
   id: string;
   billNumber: string;
   status: string;
@@ -78,6 +80,12 @@ interface BackendBill {
   cgstAmount?: string | number;
   sgstAmount?: string | number;
   igstAmount?: string | number;
+}
+
+/** Surgeries of this stay whose cost still has to be added to its bill. */
+function StaySurgeryCosts({ admissionId }: { admissionId: string }) {
+  const { data } = useAdmissionLedger(admissionId);
+  return <SurgeryCostCard surgeries={data?.surgeriesToBill ?? []} canAdd={!!data?.canAddSurgeryCost} />;
 }
 
 interface BillGeneratorDialogProps {
@@ -401,6 +409,8 @@ function ComposeStep({
 
   const { data: bill, isLoading: billLoading } = useBill(effectiveBillId ?? '');
   const billTyped = (bill as unknown) as BackendBill | null;
+  // A stay's draft can also be opened from a list that knows only the bill.
+  const stayId = admissionId ?? billTyped?.admissionId ?? null;
   const { data: charges, isLoading: chargesLoading } = usePatientCharges(
     patient.id ? { patientId: patient.id, source: activeSource, admissionId } : null,
   );
@@ -661,6 +671,7 @@ function ComposeStep({
                 : 'Every charge on this stay is already on the bill.'}
             </p>
           )}
+          {stayId && <StaySurgeryCosts admissionId={stayId} />}
           {showUnbilledCharges && (
           <ChargesPanel
             activeSource={activeSource}

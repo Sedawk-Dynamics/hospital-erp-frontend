@@ -5,7 +5,7 @@ import type { RateListInputRow } from '@/lib/gst-rate-list';
 // #262 — medicines on a retired GST rate, and the rate-list import.
 
 /** Mirrors the server's GST_RATE_EDIT_ROLES. */
-export const GST_RATE_EDIT_ROLES = ['super_admin', 'admin', 'pharmacy_admin', 'inventory_manager', 'billing_admin'];
+export const GST_RATE_EDIT_ROLES = ['super_admin', 'admin', 'hospital_manager', 'pharmacy_admin', 'inventory_manager', 'billing_admin'];
 
 export interface RetiredRateMedicine {
   drugId: string;

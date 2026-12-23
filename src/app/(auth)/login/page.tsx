@@ -68,8 +68,9 @@ export default function LoginPage() {
         return;
       }
 
-      // Hospital admins go to hospital selection
-      router.push('/select-hospital');
+      // Hospital owners (admin) choose between one hospital and all of them
+      // together (gap #002); everyone else picks their hospital.
+      router.push(roleSlug === 'admin' ? '/owner-home' : '/select-hospital');
     } catch (error: unknown) {
       if ((error as { response?: { data?: { code?: string } } })?.response?.data?.code === '2FA_REQUIRED') {
         // Password was right; now ask for the authenticator code.

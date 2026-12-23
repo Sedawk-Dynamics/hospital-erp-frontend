@@ -62,7 +62,7 @@ function effectiveBase(d: Draft): number {
   return componentTotal(d) ?? Number(d.basePrice);
 }
 
-/** What Complete will bill for this draft — mirrors the backend precedence. */
+/** What goes on the bill for this draft — mirrors the backend precedence. */
 export function otBillingSummary(d: Draft): string {
   const comps = COMPONENTS.map((c) => ({ label: c.label, v: toNum(d[c.key]) })).filter((c) => c.v !== null);
   if (comps.length > 0) {
@@ -185,7 +185,7 @@ export function OtTariffChargesCard({ canEdit }: { canEdit: boolean }) {
           <div>
             <h2 className="font-headline text-lg font-bold">Surgery Tariffs &amp; OT Charges</h2>
             <p className="text-sm text-muted-foreground">
-              What Complete posts to the patient&apos;s bill. Set theatre / surgeon / anaesthesia / assistant
+              The price list the front desk and admin use to add a surgery&apos;s cost to the bill. Set theatre / surgeon / anaesthesia / assistant
               charges to bill them as separate lines; the base price then becomes their total. Leave them blank to
               bill the base price as one line. ₹0 is an explicit no-charge procedure.
             </p>
@@ -236,8 +236,7 @@ export function OtTariffChargesCard({ canEdit }: { canEdit: boolean }) {
           <Skeleton className="h-24 w-full" />
         ) : tariffs.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No surgery or procedure tariffs yet. Without one (or a charge typed on the booking), completing a case
-            bills nothing.
+            No surgery or procedure prices yet. Add them here so the front desk can add a surgery&apos;s cost to the bill.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -249,7 +248,7 @@ export function OtTariffChargesCard({ canEdit }: { canEdit: boolean }) {
                   {COMPONENTS.map((c) => (
                     <th key={c.key} className="px-2 py-2 text-right">{c.label}</th>
                   ))}
-                  <th className="px-2 py-2">Complete bills</th>
+                  <th className="px-2 py-2">On the bill</th>
                   {canEdit && <th className="px-2 py-2" />}
                 </tr>
               </thead>

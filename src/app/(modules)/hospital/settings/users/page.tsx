@@ -22,6 +22,7 @@ import {
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { UserFormDialog } from '@/components/hospital/user-form-dialog';
 import { useDebounce } from '@/hooks/use-debounce';
+import { usePermissions } from '@/hooks/use-permissions';
 import { formatDate } from '@/lib/date-utils';
 import { useRouter } from 'next/navigation';
 import {
@@ -61,6 +62,12 @@ export default function UserAccessConfigPage() {
     isActive: statusFilter !== 'all' ? statusFilter : undefined,
   });
   const { data: roles = [] } = useRolesList();
+  // The Hospital Manager sees the staff list but may not add, edit, deactivate
+  // or re-role anyone (the backend refuses it too). Decided by permission, so
+  // any role without users:create / users:update gets the same view.
+  const { canAccess } = usePermissions();
+  const canAddStaff = canAccess('users', 'create');
+  const canChangeStaff = canAccess('users', 'update');
   const { data: stats } = useUserStats();
 
   const createUser = useCreateUser();
@@ -129,7 +136,9 @@ export default function UserAccessConfigPage() {
       } else {
         await createUser.mutateAsync({
           email: data.email,
-          password: data.password!,
+          // Empty for someone who already works in another hospital of the
+          // same owner: their existing password carries over (gap #002).
+          password: data.password || undefined,
           firstName: data.firstName,
           lastName: data.lastName,
           phone: data.phone,
@@ -183,19 +192,25 @@ export default function UserAccessConfigPage() {
             </Badge>
           )}
         </div>
-        <Button
-          size="sm"
-          onClick={handleCreate}
-          disabled={
-            stats?.maxUsers !== null && stats !== undefined
-              ? stats.activeCount >= stats.maxUsers!
-              : false
-          }
-          className="bg-primary text-white font-label font-bold text-sm px-6 py-2.5 rounded-xl hover:shadow-lg transition-shadow"
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          Add User
-        </Button>
+        {canAddStaff ? (
+          <Button
+            size="sm"
+            onClick={handleCreate}
+            disabled={
+              stats?.maxUsers !== null && stats !== undefined
+                ? stats.activeCount >= stats.maxUsers!
+                : false
+            }
+            className="bg-primary text-white font-label font-bold text-sm px-6 py-2.5 rounded-xl hover:shadow-lg transition-shadow"
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add User
+          </Button>
+        ) : (
+          <span className="font-label text-xs text-on-surface-variant bg-surface-container-low rounded-full px-3 py-1">
+            View only
+          </span>
+        )}
       </div>
 
       {/* Filters */}
@@ -322,10 +337,15 @@ export default function UserAccessConfigPage() {
                       {formatDate(user.createdAt)}
                     </td>
                     <td className="px-4 py-2.5 text-right">
+                      {canChangeStaff && (
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
-                            <Button variant="ghost" size="icon-sm" />
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Actions for ${user.firstName} ${user.lastName}`}
+                            />
                           }
                         >
                           <MoreHorizontal className="h-4 w-4" />
@@ -358,6 +378,7 @@ export default function UserAccessConfigPage() {
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -402,6 +423,7 @@ export default function UserAccessConfigPage() {
         roles={roles}
         isSubmitting={createUser.isPending || updateUser.isPending}
         onSubmit={handleFormSubmit}
+        linkAccounts
       />
 
       {/* Confirm Deactivate/Activate Dialog */}

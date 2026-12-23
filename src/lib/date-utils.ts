@@ -274,3 +274,28 @@ export function formatAge(dob: Date | string | null | undefined, now: Date = new
   );
   return `${days} day${days === 1 ? '' : 's'}`;
 }
+
+/**
+ * ADMIN-342: an admission / discharge date (and optional HH:MM, India time)
+ * from a form → what the server stores. With no time, today means "now" on
+ * the server; a time is sent as an explicit +05:30 instant so the stay keeps
+ * the time of day it happened instead of printing as 05:30 AM.
+ */
+export function eventDateTimePayload(date: string, time?: string): string | undefined {
+  if (!date) return undefined;
+  return time ? `${date}T${time}:00+05:30` : date;
+}
+
+/** Why an admission / discharge date and time cannot be sent yet, or null. */
+export function eventDateTimeProblem(date: string, time: string, what: 'admission' | 'discharge'): string | null {
+  const What = what === 'admission' ? 'Admission' : 'Discharge';
+  if (!date) return `Enter the ${what} date`;
+  const today = toInputDateStr();
+  if (date > today) return `${What} date cannot be in the future`;
+  if (date < today && !time) return `Enter the ${what} time — for an earlier day, the time it happened is needed`;
+  if (date === today && time) {
+    const p = getISTParts(new Date());
+    if (time > `${pad(p.hour)}:${pad(p.minute)}`) return `${What} time cannot be in the future`;
+  }
+  return null;
+}

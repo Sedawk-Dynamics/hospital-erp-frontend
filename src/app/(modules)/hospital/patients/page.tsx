@@ -2,15 +2,17 @@
 
 import { useState, useCallback } from 'react';
 import Link from 'next/link';
-import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen } from 'lucide-react';
+import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { formatDate, formatAge } from '@/lib/date-utils';
 import { usePatientDirectory, type PatientCategory } from '@/hooks/use-hospital';
+import { usePermissions } from '@/hooks/use-permissions';
+import { PatientMatchBadge, PatientPhoto } from '@/components/hospital/patient-match-badge';
+import { REGISTER_NEW_PATIENT_HREF } from '@/lib/patient-match';
 import {
   RegisterInPlaceDialog,
   MergeDialog,
@@ -32,10 +34,6 @@ function fullName(p: Pick<Patient, 'firstName' | 'lastName'>): string {
 
 // Years, or months/days for an infant (gap 329) — "—" only when there is no DOB.
 const ageFromDob = (dob?: string | null): string => formatAge(dob);
-
-function initials(p: Pick<Patient, 'firstName' | 'lastName'>): string {
-  return `${p.firstName?.[0] ?? '?'}${p.lastName?.[0] ?? ''}`.toUpperCase();
-}
 
 function StatCard({
   icon: Icon,
@@ -71,6 +69,12 @@ export default function HospitalPatientsPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Patient | null>(null);
 
+  const { runsHospital, canAccess } = usePermissions();
+  // Merging moves a person's whole record: the Hospital Admin's job (gap 031).
+  const canMerge = runsHospital();
+  const canRegister = runsHospital() || canAccess('patients', 'create');
+  const searching = search.trim().length > 0;
+
   const { data, isLoading, isFetching } = usePatientDirectory({
     category,
     search: search.trim() || undefined,
@@ -98,16 +102,29 @@ export default function HospitalPatientsPage() {
   return (
     <div className="space-y-5 animate-fade-in-up">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Users className="size-5" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Users className="size-5" />
+          </div>
+          <div>
+            <h1 className="font-headline text-xl font-bold text-on-surface">Patients</h1>
+            <p className="font-label text-sm text-on-surface-variant">
+              Every patient the hospital has seen — registered and temporary.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="font-headline text-xl font-bold text-on-surface">Patients</h1>
-          <p className="font-label text-sm text-on-surface-variant">
-            Every patient the hospital has seen — registered and temporary.
-          </p>
-        </div>
+        {canMerge && (
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/hospital/patients/merge" />}
+            title="Combine two records of the same patient"
+          >
+            <GitMerge className="size-4" />
+            Merge duplicates
+          </Button>
+        )}
       </div>
 
       {/* Stat cards */}
@@ -158,7 +175,7 @@ export default function HospitalPatientsPage() {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search name, MRN, or phone…"
+            placeholder="Search name, MRN, phone or ABHA…"
             className="h-9 pl-9"
           />
         </div>
@@ -174,6 +191,7 @@ export default function HospitalPatientsPage() {
               <th className="px-4 py-3 text-left">Gender</th>
               <th className="px-4 py-3 text-left">Age</th>
               <th className="px-4 py-3 text-left">Phone</th>
+              <th className="px-4 py-3 text-left">Last visit</th>
               <th className="px-4 py-3 text-left">Registered</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -181,15 +199,42 @@ export default function HospitalPatientsPage() {
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={7} className="h-40 text-center">
+                <td colSpan={8} className="h-40 text-center">
                   <Loader2 className="mx-auto size-6 animate-spin text-primary" />
+                  <p className="mt-2 font-label text-xs text-on-surface-variant">
+                    {searching ? 'Searching patients…' : 'Loading patients…'}
+                  </p>
                 </td>
               </tr>
             ) : patients.length === 0 ? (
               <tr>
-                <td colSpan={7} className="h-40 text-center">
+                <td colSpan={8} className="h-40 text-center">
                   <UserRound className="mx-auto mb-2 size-8 text-on-surface-variant/40" />
-                  <p className="font-label text-sm text-on-surface-variant">No patients found.</p>
+                  {searching ? (
+                    <>
+                      <p className="font-label text-sm text-on-surface-variant">No patient matches “{search.trim()}”.</p>
+                      <p className="mt-1 font-label text-xs text-on-surface-variant">
+                        Check the spelling, or search by phone, MRN or ABHA number.
+                        {category !== 'all' && ' Or look under All.'}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="font-label text-sm text-on-surface-variant">
+                      {category === 'temporary' ? 'No temporary patients.' : 'No patients registered yet.'}
+                    </p>
+                  )}
+                  {canRegister && category !== 'temporary' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-3"
+                      nativeButton={false}
+                      render={<Link href={REGISTER_NEW_PATIENT_HREF} />}
+                    >
+                      <UserPlus className="size-3.5" />
+                      Register a new patient
+                    </Button>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -202,11 +247,7 @@ export default function HospitalPatientsPage() {
                   >
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-3">
-                        <Avatar className="size-8">
-                          <AvatarFallback className="bg-primary/10 font-label text-xs font-bold text-primary">
-                            {initials(p)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PatientPhoto patient={p} />
                         <div className="flex items-center gap-2">
                           {/* The name opens the full file; "Details" still opens
                               the quick edit dialog for a one-field correction. */}
@@ -219,6 +260,7 @@ export default function HospitalPatientsPage() {
                           {temp && (
                             <Badge className="border-amber-500/20 bg-amber-500/10 uppercase text-amber-700">Temp</Badge>
                           )}
+                          <PatientMatchBadge matchedBy={p.matchedBy} oldMrn={p.matchedOldMrn} />
                         </div>
                       </div>
                     </td>
@@ -226,6 +268,9 @@ export default function HospitalPatientsPage() {
                     <td className="px-4 py-2.5 capitalize text-on-surface-variant">{p.gender ?? '—'}</td>
                     <td className="px-4 py-2.5 text-on-surface-variant">{ageFromDob(p.dateOfBirth)}</td>
                     <td className="px-4 py-2.5 text-on-surface-variant">{p.phone || '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-on-surface-variant">
+                      {p.lastVisitAt ? formatDate(p.lastVisitAt) : 'No visits yet'}
+                    </td>
                     <td className="px-4 py-2.5 text-xs text-on-surface-variant">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
@@ -247,6 +292,18 @@ export default function HospitalPatientsPage() {
                           <Building2 className="size-3.5" />
                           History
                         </Button>
+                        {canMerge && !temp && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            nativeButton={false}
+                            render={<Link href={`/hospital/patients/merge?keep=${p.id}`} />}
+                            title="Merge a duplicate record of this patient into this one"
+                          >
+                            <GitMerge className="size-3.5" />
+                            Merge
+                          </Button>
+                        )}
                         {temp && (
                           <>
                             <Button size="sm" variant="outline" onClick={() => setRegisterTarget(p)}>

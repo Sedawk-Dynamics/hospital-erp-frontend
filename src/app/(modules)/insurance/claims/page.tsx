@@ -164,10 +164,20 @@ export default function ClaimsListPage() {
     }
   }, [calc]); 
 
+  // ADMIN-287: a claim can never be higher than the bill. The server also
+  // counts other live claims on the same bill; this catches the plain case early.
+  const pickedBill = bills.find((b) => b.id === form.billId);
+  const billCeiling = pickedBill ? Number(pickedBill.totalAmount) : null;
+  const claimAboveBill =
+    billCeiling != null && form.claimAmount !== '' && Number(form.claimAmount) > billCeiling + 0.005;
+
   async function handleCreate() {
     if (!form.policyId && !form.insuranceCaseId) return toast.error('Pick a policy or payer case');
     if (!form.billId) return toast.error('Pick a bill');
     if (!form.claimAmount) return toast.error('Claim amount is required');
+    if (claimAboveBill) {
+      return toast.error(`A claim cannot be higher than the bill (₹${Number(billCeiling).toLocaleString('en-IN')})`);
+    }
     try {
       await createMut.mutateAsync({
         patientId: form.patientId,
@@ -497,9 +507,16 @@ export default function ClaimsListPage() {
               <Input
                 type="number"
                 min="0"
+                max={billCeiling ?? undefined}
                 value={form.claimAmount}
+                aria-invalid={claimAboveBill || undefined}
                 onChange={(e) => setForm({ ...form, claimAmount: e.target.value })}
               />
+              {claimAboveBill && (
+                <p className="mt-1 text-xs text-error">
+                  More than the bill (₹{Number(billCeiling).toLocaleString('en-IN')}). A claim cannot be higher than the bill.
+                </p>
+              )}
             </div>
             <div>
               <Label>Claim Expiry (days from now)</Label>

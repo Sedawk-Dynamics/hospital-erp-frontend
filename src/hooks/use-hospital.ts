@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '@/lib/api';
-import type { Appointment, Patient, DoctorProfile, Bill, Payment, CollectionSummary, CreditSettlement } from '@/types';
+import type { Appointment, Patient, PatientMatchedBy, DoctorProfile, Bill, Payment, CollectionSummary, CreditSettlement } from '@/types';
 
 // ============================================================
 // Query Keys
@@ -156,6 +156,11 @@ export interface GlobalPatientMatch {
   phone: string | null;
   mrn: string | null;
   hospital: string;
+  /** Gap 031. */
+  photoUrl?: string | null;
+  lastVisitAt?: string | null;
+  matchedBy?: PatientMatchedBy;
+  matchedOldMrn?: string | null;
 }
 
 /** Cross-hospital patient search for the appointment / admit pickers. */
@@ -1337,13 +1342,28 @@ export interface CreditSettlementRow {
   approvedReceivableAmount?: number;
   awaitingDecisionAmount?: number;
   otherPayerAmount?: number;
+  /** ADMIN-287: claim figures above what this payer's bills still owe — reported, not part of outstanding. */
+  claimAboveBillAmount?: number;
   ageDays: number;
 }
 
 /** Gap 287: each Receivables headline figure opens the bills behind it. */
 export type ReceivableFigure =
   | 'billed' | 'received' | 'adjusted' | 'disallowed' | 'writtenOff' | 'outstanding'
-  | 'approvedReceivable' | 'awaitingDecision' | 'otherPayer' | 'patientOutstanding';
+  | 'approvedReceivable' | 'awaitingDecision' | 'otherPayer' | 'patientOutstanding' | 'claimAboveBill';
+
+/** ADMIN-287: an approved, unpaid claim whose bill is no longer open. */
+export interface ClosedBillClaim {
+  claimId: string | null;
+  claimNumber: string | null;
+  claimStatus: string;
+  billId: string | null;
+  billNumber: string | null;
+  billStatus: string | null;
+  patientName: string | null;
+  mrn: string | null;
+  outstanding: number;
+}
 
 export interface ReceivableLine {
   billId: string;
@@ -1402,6 +1422,12 @@ export interface CreditSettlementResponse {
     payerReconciliationDifference?: number;
     /** Insurance → Outstanding across all live claims, for the cross-check line. */
     insuranceOutstanding?: number;
+    /** ADMIN-287: claim figures above what the open bills still owe (not in outstanding). */
+    totalClaimAboveBill?: number;
+    /** ADMIN-287: the approved part of that, which Insurance → Outstanding counts. */
+    totalApprovedAboveBill?: number;
+    /** ADMIN-287: approved, unpaid claims on bills that are no longer open. */
+    insuranceOnClosedBills?: { count: number; amount: number; claims: ClosedBillClaim[] };
   };
 }
 

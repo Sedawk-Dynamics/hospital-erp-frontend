@@ -24,10 +24,11 @@ export function useRadiologyRole() {
   const isRadiologyAdmin =
     role === 'radiology_admin' ||
     role === 'admin' ||
+    role === 'hospital_manager' ||
     role === 'super_admin';
 
   const isRadiologist = role === 'radiologist';
-  const isAdmin = role === 'admin' || role === 'super_admin';
+  const isAdmin = role === 'admin' || role === 'hospital_manager' || role === 'super_admin';
 
   return {
     role,

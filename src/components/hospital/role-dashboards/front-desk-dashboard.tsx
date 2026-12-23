@@ -17,14 +17,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
-  CalendarCheck, UserPlus, Search, Users,
-  Clock, CircleCheck, LogIn, Footprints, Banknote,
+  CalendarCheck, Search, Users,
+  Clock, CircleCheck, LogIn, Banknote,
   Download, QrCode,
 } from 'lucide-react';
 import { toInputDateStr, formatDate } from '@/lib/date-utils';
-import { CreateAppointmentDialog } from '@/components/hospital/create-appointment-dialog';
-import { FrontDeskRegisterDialog } from '@/components/hospital/frontdesk-register-dialog';
 import { AppointmentTable } from '@/components/hospital/appointment-table';
+import { FrontDeskWorkspace, toDeskPatient } from '@/components/hospital/front-desk/front-desk-workspace';
+import type { DeskPatient } from '@/hooks/use-front-desk';
+import { usePermissions } from '@/hooks/use-permissions';
 import type { Appointment } from '@/types';
 import { useClinicStore } from '@/stores/clinic-store';
 
@@ -78,10 +79,13 @@ export function FrontDeskDashboard() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [registerOpen, setRegisterOpen] = useState(false);
-  const [walkInOpen, setWalkInOpen] = useState(false);
-  const [bookAppointmentOpen, setBookAppointmentOpen] = useState(false);
+  // The patient the desk is serving (item 028). Picked from the workspace
+  // search or from a name in the queue.
+  const [deskPatient, setDeskPatient] = useState<DeskPatient | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('today');
+  const perms = usePermissions();
+  // A cashier works the desk without reading appointments; the queue is not theirs.
+  const canSeeQueue = perms.runsHospital() || perms.canAccess('appointments', 'read');
   const today = toInputDateStr();
   // In "Today" mode the desk can still page to any single day with the picker.
   const [selectedDate, setSelectedDate] = useState(today);
@@ -97,7 +101,8 @@ export function FrontDeskDashboard() {
   // Stat tiles are always a single-day figure; they follow the day picker.
   const statsDate = viewMode === 'today' ? selectedDate : today;
 
-  const { data: queueData, isLoading: queueLoading } = useQuery({
+  const { data: queueData, isLoading: queueLoading, isError: queueError, refetch: refetchQueue } = useQuery({
+    enabled: canSeeQueue,
     queryKey: ['front-desk', 'queue', dateParams, search, statusFilter, page],
     queryFn: async () => {
       const params: Record<string, unknown> = { ...dateParams, page, limit: 20 };
@@ -109,6 +114,7 @@ export function FrontDeskDashboard() {
   });
 
   const { data: statsData, isLoading: statsLoading } = useQuery({
+    enabled: canSeeQueue,
     queryKey: ['front-desk', 'stats', statsDate],
     queryFn: async () => {
       const response = await apiGet<{
@@ -166,17 +172,37 @@ export function FrontDeskDashboard() {
     { label: 'Completed', value: computedStats.completed, icon: CircleCheck },
   ];
 
+  const refreshQueue = () => {
+    queryClient.invalidateQueries({ queryKey: ['front-desk'] });
+    queryClient.invalidateQueries({ queryKey: ['hospital'] });
+  };
+
   return (
     <div className="space-y-6 animate-fade-in-up">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-headline text-xl font-bold">Front Desk</h1>
           <p className="font-label text-[10px] text-on-surface-variant mt-0.5">
-            Manage appointments, registrations, and patient check-ins
+            Find the patient, then book, give a token, bill and print — all from here
           </p>
         </div>
+        <Button variant="outline" className="gap-2" onClick={() => setQrOpen(true)}>
+          <QrCode className="h-4 w-4" />
+          Hospital QR code
+        </Button>
       </div>
 
+      {/* One desk (item 028): the patient stays selected while every action
+          opens beside them. Emergency intake is on the New patient / Walk-in
+          patient step. */}
+      <FrontDeskWorkspace
+        patient={deskPatient}
+        onPatientChange={setDeskPatient}
+        onChanged={refreshQueue}
+      />
+
+      {canSeeQueue && (
+      <>
       {/* Stats Row */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {stats.map((stat) => (
@@ -202,58 +228,6 @@ export function FrontDeskDashboard() {
           </div>
         ))}
       </div>
-
-      {/* Quick Actions */}
-      <div className="flex flex-wrap gap-3">
-        <Button variant="outline" className="gap-2" onClick={() => setRegisterOpen(true)}>
-          <UserPlus className="h-4 w-4" />
-          Register Patient
-        </Button>
-        <Button variant="outline" className="gap-2" onClick={() => setBookAppointmentOpen(true)}>
-          <CalendarCheck className="h-4 w-4" />
-          Book Appointment
-        </Button>
-        <Button variant="outline" className="gap-2" onClick={() => setWalkInOpen(true)}>
-          <Footprints className="h-4 w-4" />
-          Walk-In
-        </Button>
-        <Button
-          className="gap-2 bg-primary text-white hover:bg-primary/95"
-          onClick={() => setQrOpen(true)}
-        >
-          <QrCode className="h-4 w-4" />
-          Generate QR Code
-        </Button>
-
-        {/* Emergency intake lives inside Register Patient / Walk-In — pick the
-            "Emergency" option on the patient step. */}
-      </div>
-
-      {/* Register Patient + Book Appointment (multi-step) */}
-      <FrontDeskRegisterDialog
-        open={registerOpen}
-        onOpenChange={setRegisterOpen}
-        onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['front-desk'] });
-        }}
-      />
-
-      {/* Walk-In: same flow but starts with existing patient search */}
-      <FrontDeskRegisterDialog
-        open={walkInOpen}
-        onOpenChange={setWalkInOpen}
-        initialMode="existing"
-        onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['front-desk'] });
-        }}
-      />
-
-      {/* Book Appointment for existing patients */}
-      <CreateAppointmentDialog
-        open={bookAppointmentOpen}
-        onOpenChange={setBookAppointmentOpen}
-      />
-
 
       <div className="flex flex-wrap items-center gap-2">
         {VIEW_MODES.map((m) => (
@@ -334,19 +308,25 @@ export function FrontDeskDashboard() {
         <AppointmentTable
           appointments={appointments as unknown as Appointment[]}
           isLoading={queueLoading}
+          isError={queueError}
+          onRetry={() => refetchQueue()}
           page={page}
           totalPages={queueData?.meta?.totalPages ?? 1}
           total={queueData?.meta?.total ?? 0}
           onPageChange={setPage}
           showToken
           emptyMessage="No appointments found for this view."
-          onChanged={() => {
-            queryClient.invalidateQueries({ queryKey: ['front-desk'] });
-            queryClient.invalidateQueries({ queryKey: ['hospital'] });
+          onChanged={refreshQueue}
+          onSelectPatient={(p) => {
+            setDeskPatient(toDeskPatient(p));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
-        <QRDialog open={QrOpen} onOpenChange={setQrOpen} text={`https://trms-frontend-dev-agcqh8-fc1e92-82-29-166-148.traefik.me/register?tenantSlug=${selectedClinic?.slug}`} hospitalName={selectedClinic?.name}/>
       </div>
+      </>
+      )}
+
+      <QRDialog open={QrOpen} onOpenChange={setQrOpen} text={`https://trms-frontend-dev-agcqh8-fc1e92-82-29-166-148.traefik.me/register?tenantSlug=${selectedClinic?.slug}`} hospitalName={selectedClinic?.name}/>
     </div>
   );
 }
