@@ -24,15 +24,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useQuery } from '@tanstack/react-query';
-<<<<<<< HEAD
-import { apiGet, apiClient } from '@/lib/api';
-import type { UserListItem, RoleOption } from '@/hooks/use-users';
-=======
 import { Link2 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { useLinkedAccount, type UserListItem, type RoleOption } from '@/hooks/use-users';
 import { useDebounce } from '@/hooks/use-debounce';
->>>>>>> origin/Admin-Frontend-branch
 import { formatRoleName, staffRoles } from '@/lib/utils';
 import { DOCTOR_SPECIALTIES, specialtyLabel } from '@/lib/constants/specialities/doctor-specialties';
 
@@ -260,7 +255,6 @@ export function UserFormDialog({
       setError('password', { message: 'Password must be at least 8 characters' });
       return;
     }
-<<<<<<< HEAD
     // Issuing council + license expiry are mandatory for doctors only.
     if (isDoctorSelected) {
       let hasError = false;
@@ -274,13 +268,10 @@ export function UserFormDialog({
       }
       if (hasError) return;
     }
-    onSubmit(data);
-=======
     // A linked account keeps the password the person already uses. Never send
     // one typed before the check came back: a different password would leave
     // the two accounts unlinked.
     onSubmit(isLinked ? { ...data, password: '' } : data);
->>>>>>> origin/Admin-Frontend-branch
   };
 
   const toggleRole = (roleId: string) => {
@@ -345,8 +336,9 @@ export function UserFormDialog({
                 <Input id="phone" {...register('phone')} />
               </div>
 
-              {/* Password - only in create mode */}
-              {!isEditMode && (
+              {/* Password - only in create mode, and not for a linked account
+                  (they keep the password they already use). */}
+              {!isEditMode && !isLinked && (
                 <div className="space-y-1.5 col-span-2">
                   <Label htmlFor="password">Password</Label>
                   <Input
@@ -363,17 +355,8 @@ export function UserFormDialog({
             </div>
           </div>
 
-<<<<<<< HEAD
-=======
-          {/* Email */}
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" {...register('email')} />
-            {errors.email && (
-              <p className="text-xs text-destructive">{errors.email.message}</p>
-            )}
-          </div>
-
+          {/* Shown when the typed email already works in another hospital of the
+              same owner — email/phone/password live in the grid above. */}
           {isLinked && (
             <div
               role="status"
@@ -389,30 +372,6 @@ export function UserFormDialog({
             </div>
           )}
 
-          {/* Phone */}
-          <div className="space-y-1.5">
-            <Label htmlFor="phone">Phone (optional)</Label>
-            <Input id="phone" {...register('phone')} />
-          </div>
-
-          {/* Password - only in create mode, and not for someone who already
-              works in another hospital of the same owner */}
-          {!isEditMode && !isLinked && (
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                {...register('password')}
-                placeholder="Min 8 characters"
-              />
-              {errors.password && (
-                <p className="text-xs text-destructive">{errors.password.message}</p>
-              )}
-            </div>
-          )}
-
->>>>>>> origin/Admin-Frontend-branch
           {/* Roles */}
           <div className="space-y-2 rounded-md border p-4">
             <Label>Roles</Label>
@@ -517,7 +476,7 @@ export function UserFormDialog({
                     />
                   </div>
                 ))}
-                
+
 
                 <div className="space-y-1.5">
                   <Label htmlFor="issuingCouncil">Issuing Council</Label>
@@ -543,23 +502,23 @@ export function UserFormDialog({
               {/* Digital Signature — toggle between draw and upload (UI only) */}
               <div className="space-y-2">
                 <Label>Digital Signature</Label>
-                  <Input
-                    id="signatureUpload"
-                    type="file"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) {
-                        setSignaturePreview(null);
-                        setValue('signatureUrl',e.target.files?.[0]);
-                        return;
-                      }
-                      // Show a local preview immediately.
-                      setSignaturePreview(URL.createObjectURL(file));
-                      setValue('signatureUrl',e.target.files?.[0]);
-                    }}
-                    accept="image/png,image/jpeg"
-                    className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
-                  />
+                <Input
+                  id="signatureUpload"
+                  type="file"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) {
+                      setSignaturePreview(null);
+                      setValue('signatureUrl', e.target.files?.[0]);
+                      return;
+                    }
+                    // Show a local preview immediately.
+                    setSignaturePreview(URL.createObjectURL(file));
+                    setValue('signatureUrl', e.target.files?.[0]);
+                  }}
+                  accept="image/png,image/jpeg"
+                  className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
+                />
               </div>
               {signaturePreview && <img src={signaturePreview} className="h-24 rounded-md border bg-white" />}
             </div>
@@ -592,6 +551,94 @@ export function UserFormDialog({
     </Dialog>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
