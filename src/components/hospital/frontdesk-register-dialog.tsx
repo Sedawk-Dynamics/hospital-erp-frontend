@@ -51,6 +51,8 @@ import { apiPost, apiPatch, apiGet } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth-store';
 import type { Patient, Appointment, DoctorProfile } from '@/types';
 import { EmergencyIntakeDialog, type EmergencyIntakeDetails } from './emergency-intake-dialog';
+import { CreateAbhaDialog } from './abha/create-abha-dialog';
+import type { AbdmM1Response } from '@/hooks/use-abdm';
 
 // ============================================================
 // Schemas
@@ -71,11 +73,6 @@ const patientSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   zipCode: z.string().optional(),
-  idProofType: z.string().optional(),
-  idProofNumber: z.string().optional(),
-  abhaNumber: z.string().optional(),
-  consentTreatment: z.boolean().optional(),
-  consentDataSharing: z.boolean().optional(),
   relationship: z
     .enum(['self', 'spouse', 'child', 'parent', 'sibling', 'guardian', 'other'])
     .optional(),
@@ -83,6 +80,7 @@ const patientSchema = z.object({
   idProofType: z.enum(ID_PROOF_VALUES).optional(),
   nationalId: z.string().optional(),
   abhaNumber: z.string().optional(),
+  abhaAddress: z.string().optional(),
   consentGiven: z.boolean(),
   consentBy: z.enum(['patient', 'guardian']),
   guardianName: z.string().optional(),
@@ -315,6 +313,13 @@ export function FrontDeskRegisterDialog({
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
+  // ABHA lookup (UI only for now) — number the desk types to verify an
+  // existing ABHA before registering. Wiring comes in a later step.
+  const [abhaLookup, setAbhaLookup] = useState('');
+  // Which content step 0 shows: the register form, or the create-ABHA flow.
+  const [view, setView] = useState<'register' | 'create-abha'>('register');
+  // When the ABHA consent was given in the link flow, persisted at register.
+  const [abhaConsentAt, setAbhaConsentAt] = useState<string | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [emergencyDetails, setEmergencyDetails] = useState<EmergencyIntakeDetails | null>(null);
   const [matchedUser, setMatchedUser] = useState<AccountHolder | null>(null);
@@ -457,6 +462,7 @@ export function FrontDeskRegisterDialog({
       idProofType: undefined,
       nationalId: '',
       abhaNumber: '',
+      abhaAddress: '',
       consentGiven: false,
       consentBy: 'patient',
       guardianName: '',
@@ -473,6 +479,7 @@ export function FrontDeskRegisterDialog({
   const relationshipValue = watchPatient('relationship') ?? 'child';
   const idProofType = watchPatient('idProofType');
   const abhaValue = watchPatient('abhaNumber') ?? '';
+  const abhaAddress = watchPatient('abhaAddress') ?? '';
   const consentBy = watchPatient('consentBy');
   const hasInsurance = watchPatient('hasInsurance');
   const insurerId = watchPatient('insurerId') ?? '';
@@ -681,6 +688,9 @@ export function FrontDeskRegisterDialog({
       payload.nationalId = data.nationalId.trim();
     }
     if (data.abhaNumber?.trim()) payload.abhaNumber = data.abhaNumber.trim();
+    if (data.abhaAddress?.trim()) payload.abhaAddress = data.abhaAddress.trim();
+    // ABHA enrollment consent captured in the Link-ABHA flow (ABDM v1.4).
+    if (abhaConsentAt) payload.abhaConsent = { version: '1.4', agreedAt: abhaConsentAt };
     payload.consent =
       data.consentBy === 'guardian'
         ? { givenBy: 'guardian', guardianName: data.guardianName?.trim() }
@@ -715,42 +725,7 @@ export function FrontDeskRegisterDialog({
   const handleRegisterNewPatient = async (data: PatientFormData) => {
     try {
       setIsSubmitting(true);
-<<<<<<< HEAD
-      const payload: Record<string, unknown> = {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        gender: data.gender,
-        phone: data.phone,
-      };
-      if (data.dateOfBirth) payload.dateOfBirth = data.dateOfBirth;
-      if (data.email) payload.email = data.email;
-      if (data.address) payload.address = data.address;
-      if (data.city) payload.city = data.city;
-      if (data.state) payload.state = data.state;
-      if (data.zipCode) payload.zipCode = data.zipCode;
-      if (data.idProofType) payload.idProofType = data.idProofType;
-      if (data.idProofNumber) payload.idProofNumber = data.idProofNumber;
-      if (data.abhaNumber) payload.abhaNumber = data.abhaNumber;
-      if(data.consentTreatment)payload.consentTreatment=data.consentTreatment;
-      if(data.consentDataSharing)payload.consentDataSharing=data.consentDataSharing
-      // If the number already belongs to an account holder, add this patient
-      // under them with the chosen relationship. Otherwise the backend creates
-      // a new account holder from the phone number automatically.
-      if (matchedUser) {
-        payload.userId = matchedUser.id;
-        payload.relationship = data.relationship ?? 'other';
-      }
-      // Single use: the desk authorised THIS registration, not every later
-      // one in the same dialog. Consumed on read, so a retry that fails for
-      // some other reason cannot leave the duplicate guard disarmed.
-      if (allowDuplicateRef.current) {
-        allowDuplicateRef.current = false;
-        payload.allowDuplicate = true;
-      }
-      await apiPost<Patient>('/patients', payload);
-=======
       const resp = await apiPost<Patient>('/patients', buildPatientPayload(data));
->>>>>>> origin/Admin-Frontend-branch
       queryClient.invalidateQueries({ queryKey: ['hospital'] });
       queryClient.invalidateQueries({ queryKey: ['patients'] });
       toast.success(
@@ -832,55 +807,11 @@ export function FrontDeskRegisterDialog({
     setIsSubmitting(true);
 
     try {
-<<<<<<< HEAD
-      let patientId = selectedPatient?.id;
-
-      // Step 1: Create patient if new
-      if (mode === 'new' && !patientId) {
-        const patientData = watchPatient();
-        const payload: Record<string, unknown> = {
-          firstName: patientData.firstName,
-          lastName: patientData.lastName,
-          gender: patientData.gender,
-          phone: patientData.phone,
-        };
-        if (patientData.dateOfBirth) payload.dateOfBirth = patientData.dateOfBirth;
-        if (patientData.email) payload.email = patientData.email;
-        if (patientData.address) payload.address = patientData.address;
-        if (patientData.city) payload.city = patientData.city;
-        if (patientData.state) payload.state = patientData.state;
-        if (patientData.zipCode) payload.zipCode = patientData.zipCode;
-        if (patientData.idProofType) payload.idProofType = patientData.idProofType;
-        if (patientData.idProofNumber) payload.idProofNumber = patientData.idProofNumber;
-        if (patientData.abhaNumber) payload.abhaNumber = patientData.abhaNumber;
-        if(patientData.consentTreatment)payload.consentTreatment=patientData.consentTreatment;
-        if(patientData.consentDataSharing)payload.consentDataSharing=patientData.consentDataSharing
-
-        // If the number belongs to an existing account holder, link this
-        // patient under them; otherwise the backend auto-creates the account.
-        if (matchedUser) {
-          payload.userId = matchedUser.id;
-          payload.relationship = patientData.relationship ?? 'other';
-        }
-        // Single use: the desk authorised THIS registration, not every later
-        // one in the same dialog. Consumed on read, so a retry that fails for
-        // some other reason cannot leave the duplicate guard disarmed.
-        if (allowDuplicateRef.current) {
-          allowDuplicateRef.current = false;
-          payload.allowDuplicate = true;
-        }
-
-        const patientResp = await apiPost<Patient>('/patients', payload);
-        patientId = patientResp.data?.id;
-        if (!patientId) throw new Error('Failed to create patient');
-      }
-=======
       // The patient is on file by now: picked from search, or registered on
       // step 0 first — registration is where ID proof, consent and insurance
       // are captured and checked, so it is never skipped on the way here.
       const patientId = selectedPatient?.id;
       if (!patientId) throw new Error('Select or register the patient first');
->>>>>>> origin/Admin-Frontend-branch
 
       // Step 2: Create appointment
       const aptResp = await apiPost<Appointment>('/appointments', {
@@ -1006,18 +937,51 @@ export function FrontDeskRegisterDialog({
     consultationFee === null ? null : (followUpNote(consultationFee, preview?.followUp) ?? ruleHint(preview?.followUp));
   const hasConsultationFee = listFee > 0 || (consultationFee ?? 0) > 0;
 
+
+  const handleAbhaAccountData = (data: AbdmM1Response, consentAt?: string | null) => {
+    const d = data as {
+      ABHAProfile?: {
+        firstName?: string; lastName?: string; gender?: string; dob?: string;
+        address?: string; pinCode?: string; ABHANumber?: string; phrAddress?: string[];
+        districtName?: string; stateName?: string;
+      };
+      preferredAbhaAddress?: string; healthIdNumber?: string; enteredMobile?: string;
+    };
+    const p = d.ABHAProfile ?? {};
+
+    if (p.firstName) setPatientValue('firstName', p.firstName);
+    if (p.lastName) setPatientValue('lastName', p.lastName);
+    if (p.gender) {
+      setPatientValue('gender', p.gender === 'M' ? 'male' : p.gender === 'F' ? 'female' : 'other');
+    }
+    // ABDM dob is DD-MM-YYYY; the date input needs YYYY-MM-DD.
+    if (p.dob) {
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(p.dob);
+      setPatientValue('dateOfBirth', m ? `${m[3]}-${m[2]}-${m[1]}` : p.dob);
+    }
+    if (p.address) setPatientValue('address', p.address);
+    if (p.pinCode) setPatientValue('zipCode', p.pinCode);
+    if (p.districtName) setPatientValue('city', p.districtName);
+    if (p.stateName) setPatientValue('state', p.stateName);
+    if (d.enteredMobile) setPatientValue('phone', d.enteredMobile);
+
+    const abhaNumber = p.ABHANumber ?? d.healthIdNumber;
+    if (abhaNumber) setPatientValue('abhaNumber', abhaNumber);
+
+    const addr = d.preferredAbhaAddress ?? (Array.isArray(p.phrAddress) ? p.phrAddress[0] : undefined);
+    if (addr) setPatientValue('abhaAddress', addr);
+    if (consentAt) setAbhaConsentAt(consentAt);
+
+    setView('register');
+  };
+
   return (
     <>
-<<<<<<< HEAD
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95">
-=======
     <PanelShell presentation={presentation} open={open} onOpenChange={onOpenChange}>
       <PanelShellContent
         presentation={presentation}
         className="sm:max-w-2xl max-h-[90vh] overflow-y-auto backdrop-blur-sm bg-background/95"
       >
->>>>>>> origin/Admin-Frontend-branch
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
@@ -1289,6 +1253,43 @@ export function FrontDeskRegisterDialog({
                   </div>
                 </label>
 
+                {/* ABHA — verify an existing ABHA to prefill, or create a new
+                    one. Hidden for temporary/emergency patients. UI only. */}
+                {!isTemporary && (
+                  <div className="rounded-xl border border-outline-variant/40 bg-surface-container/40 p-3 space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                      ABHA (Ayushman Bharat Health Account)
+                    </p>
+
+                    {abhaValue ? (
+                      /* Linked — created or verified above; details are prefilled. */
+                      <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5 text-sm">
+                        <span className="mt-0.5 text-primary">✓</span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-on-surface">ABHA linked</p>
+                          <p className="truncate text-xs text-on-surface-variant">
+                            {abhaValue}{abhaAddress ? ` · ${abhaAddress}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 rounded-lg bg-primary/10 p-3">
+                        <Button
+                          type="button"
+                          className="w-full"
+                          onClick={() => setView('create-abha')}
+                        >
+                          Link ABHA
+                        </Button>
+                        <p className="text-xs text-on-surface-variant">
+                          Verify with Aadhaar to link an existing ABHA or create a new one.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+
                 {/* Basic Info */}
                 <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -1552,6 +1553,18 @@ export function FrontDeskRegisterDialog({
                         </p>
                       )}
                     </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fd-abha-address">ABHA address</Label>
+                      <Input
+                        id="fd-abha-address"
+                        autoComplete="off"
+                        placeholder="username@sbx"
+                        {...register('abhaAddress')}
+                      />
+                      <p className="text-[11px] text-on-surface-variant">
+                        The patient&apos;s ABHA address (PHR address), e.g. username@sbx.
+                      </p>
+                    </div>
                   </div>
                 )}
 
@@ -1570,56 +1583,6 @@ export function FrontDeskRegisterDialog({
                   </div>
                 </div>
 
-<<<<<<< HEAD
-                <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    ID Proof & ABHA (Optional)
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <select
-                      {...register('idProofType')}
-                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
-                    >
-                      <option value="">ID Proof Type</option>
-                      <option value="aadhaar">Aadhaar</option>
-                      <option value="pan">PAN</option>
-                    </select>
-                    <Input placeholder="ID Proof Number" {...register('idProofNumber')} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Input placeholder="ABHA Number" {...register('abhaNumber')} />
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-dashed border-muted-foreground/30 p-3 space-y-3">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Consent
-                  </p>
-                  <div className='flex gap-4'>
-                    <label className="flex items-start gap-2 text-sm">
-                    <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...register('consentTreatment')} />
-                    <span>
-                      Patient agrees to the{' '}
-                      <a href="#" target="_blank" rel="noopener noreferrer" className="text-primary underline">
-                        treatment policy
-                      </a>
-                      .
-                    </span>
-                  </label>
-                  <label className="flex items-start gap-2 text-sm">
-                    <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...register('consentDataSharing')} />
-                    <span>
-                      Patient agrees to{' '}
-                      <a href="#" target="_blank" rel="noopener noreferrer" className="text-primary underline">
-                        ABHA data sharing
-                      </a>
-                      .
-                    </span>
-                  </label>
-                  </div>
-                  
-                </div>
-=======
                 {/* Insurance — saved as the patient's policy, so billing and the
                     insurance desk see it without asking again. */}
                 {!isTemporary && (
@@ -1745,7 +1708,6 @@ export function FrontDeskRegisterDialog({
                     )}
                   </div>
                 )}
->>>>>>> origin/Admin-Frontend-branch
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {isTemporary ? (
@@ -2206,6 +2168,12 @@ export function FrontDeskRegisterDialog({
       open={emergencyOpen}
       setOpen={setEmergencyOpen}
       onSave={(details) => setEmergencyDetails(details)}
+    />
+
+    <CreateAbhaDialog
+      onProfile={handleAbhaAccountData}
+      open={view === 'create-abha'}
+      onOpenChange={(o) => setView(o ? 'create-abha' : 'register')}
     />
     </>
   );
