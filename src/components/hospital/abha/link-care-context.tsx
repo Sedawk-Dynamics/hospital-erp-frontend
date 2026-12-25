@@ -11,6 +11,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, ShieldPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/utils';
 import { useLinkableRecords, useLinkCareContext } from '@/hooks/use-abdm';
 import type { Patient } from '@/types';
 
@@ -27,10 +29,53 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
     const linkCareContext = useLinkCareContext();
     const groups = data?.records ?? [];
 
+    // multiselect: set of selected care-context reference numbers
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const toggle = (ref: string) =>
+        setSelected((prev) => {
+            const next = new Set(prev);
+            next.has(ref) ? next.delete(ref) : next.add(ref);
+            return next;
+        });
+    const selectedCount = selected.size;
+
     const patientName = useMemo(
         () => [patient?.firstName, patient?.lastName].filter(Boolean).join(' '),
         [patient],
     );
+
+    // Build the link/carecontext payload (grouped by hiType) from the selected refs.
+    const handleLink = async () => {
+        if (!patient || selectedCount === 0) return;
+        const payload = groups
+            .map((g) => {
+                const picked = g.careContexts.filter((c) => selected.has(c.referenceNumber));
+                return {
+                    referenceNumber: g.referenceNumber,
+                    display: g.display,
+                    hiType: g.hiType,
+                    count: picked.length,
+                    careContexts: picked.map((c) => ({ referenceNumber: c.referenceNumber, display: c.display })),
+                };
+            })
+            .filter((g) => g.count > 0);
+
+        if (payload.length === 0) return;
+
+        try {
+            await linkCareContext.mutateAsync({
+                abhaAddress: patient.abhaAddress,
+                abhaNumber: patient.abhaNumber ? Number(String(patient.abhaNumber).replace(/\D/g, '')) : undefined,
+                hipId: DEFAULT_HIP_ID,
+                patient: payload,
+            });
+            toast.success('Records submitted for linking to ABHA.');
+            setSelected(new Set());
+            onOpenChange(false);
+        } catch (e) {
+            toast.error(getApiErrorMessage(e, 'Failed to link records'));
+        }
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -79,6 +124,8 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                                             <input
                                                 type="checkbox"
                                                 disabled={cc.isLinked}
+                                                checked={cc.isLinked || selected.has(cc.referenceNumber)}
+                                                onChange={() => toggle(cc.referenceNumber)}
                                             />
                                             <span className={cc.isLinked ? 'text-muted-foreground line-through' : ''}>
                                                 {cc.display}
@@ -95,8 +142,10 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                 <div className="mt-4 flex justify-end gap-2">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
                     <Button
+                        onClick={handleLink}
+                        disabled={selectedCount === 0 || linkCareContext.isPending}
                     >
-                        Link Records
+                        {linkCareContext.isPending ? 'Linking…' : `Link Records (${selectedCount})`}
                     </Button>
                 </div>
             </DialogContent>
