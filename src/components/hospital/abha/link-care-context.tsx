@@ -9,8 +9,7 @@ import {
     DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Loader2, ShieldPlus, Check, CheckCircle2 } from 'lucide-react';
+import { Loader2, ShieldPlus, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/utils';
@@ -29,6 +28,8 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
     const { data, isLoading, isError, refetch } = useLinkableRecords(patient?.id ?? null, open);
     const linkCareContext = useLinkCareContext();
     const groups = data?.records ?? [];
+
+    console.log(data)
 
     // multiselect: set of selected care-context reference numbers
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -109,78 +110,54 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                 )}
 
                 {!isLoading && !isError && groups.length > 0 && (
-                    <div className="space-y-3">
-                        {groups.map((g) => {
-                            const selectable = g.careContexts.filter((c) => !c.isLinked);
-                            const allSelected = selectable.length > 0 && selectable.every((c) => selected.has(c.referenceNumber));
-                            const toggleAll = () =>
-                                setSelected((prev) => {
-                                    const next = new Set(prev);
-                                    if (allSelected) selectable.forEach((c) => next.delete(c.referenceNumber));
-                                    else selectable.forEach((c) => next.add(c.referenceNumber));
-                                    return next;
-                                });
-                            return (
-                                <div key={g.hiType} className="rounded-xl border bg-card">
-                                    <div className="flex items-center justify-between px-3 py-2">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">HI Type</span>
-                                            <span className="text-sm font-semibold">{g.hiType}</span>
-                                            <Badge variant="outline" className="h-5 px-1.5 text-[11px]">{g.count}</Badge>
-                                        </div>
-                                        
-                                    </div>
-                                    <div className="space-y-1.5 px-2 pb-2">
-                                        {g.careContexts.map((cc) => {
-                                            const isSel = selected.has(cc.referenceNumber);
-                                            return (
-                                                <button
-                                                    key={cc.referenceNumber}
-                                                    type="button"
-                                                    disabled={cc.isLinked}
-                                                    onClick={() => toggle(cc.referenceNumber)}
+                    <div className="space-y-4">
+                        {groups.map((g) => (
+                            <div key={g.hiType}>
+                                <div className="mb-1.5 flex items-center gap-2">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">HI Type:</span>
+                                    <span className="text-sm font-semibold">{g.hiType}</span>
+                                    <span className="text-xs text-muted-foreground">({g.count})</span>
+                                </div>
+                                <div className="space-y-1 grid grid-cols-2 gap-4">
+                                    {g.careContexts.map((cc) => {
+                                        const isSel = selected.has(cc.referenceNumber);
+                                        return (
+                                            <button
+                                                key={cc.referenceNumber}
+                                                type="button"
+                                                disabled={cc.isLinked}
+                                                onClick={() => toggle(cc.referenceNumber)}
+                                                className={cn(
+                                                    'flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left text-sm transition',
+                                                    cc.isLinked
+                                                        ? 'cursor-not-allowed border-muted bg-muted/30 text-muted-foreground'
+                                                        : isSel
+                                                            ? 'border-primary bg-primary/5'
+                                                            : 'hover:bg-muted/50',
+                                                )}
+                                            >
+                                                <span
                                                     className={cn(
-                                                        'relative flex w-full items-center gap-3 overflow-hidden rounded-lg border px-3 py-2.5 text-left text-sm transition',
+                                                        'flex size-4 shrink-0 items-center justify-center rounded border',
                                                         cc.isLinked
-                                                            ? 'cursor-not-allowed border-dashed border-muted-foreground/30 bg-muted/30 text-muted-foreground'
+                                                            ? 'border-muted-foreground/40 bg-muted'
                                                             : isSel
-                                                                ? 'border-primary bg-primary/10 ring-1 ring-primary shadow-sm'
-                                                                : 'border-border hover:border-primary/40 hover:bg-muted/50',
+                                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                                : 'border-muted-foreground/40',
                                                     )}
                                                 >
-                                                    {/* left accent bar shows selection without a checkbox circle */}
-                                                    <span
-                                                        className={cn(
-                                                            'absolute inset-y-0 left-0 w-1 rounded-l',
-                                                            cc.isLinked ? 'bg-transparent' : isSel ? 'bg-primary' : 'bg-transparent',
-                                                        )}
-                                                    />
-                                                    <div className="flex flex-1 flex-col gap-0.5">
-                                                        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                                                            Display Name
-                                                        </span>
-                                                        <span className={cn('font-medium', cc.isLinked && 'line-through')}>
-                                                            {cc.display}
-                                                        </span>
-                                                    </div>
-                                                    {cc.isLinked ? (
-                                                        <Badge variant="secondary" className="h-5 shrink-0 gap-1 px-1.5 text-[11px]">
-                                                            <CheckCircle2 className="size-3" /> Linked
-                                                        </Badge>
-                                                    ) : isSel ? (
-                                                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                                                            <Check className="size-3" />
-                                                        </span>
-                                                    ) : (
-                                                        <span className="text-[11px] font-medium text-primary/70"></span>
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                                    {(cc.isLinked || isSel) && <Check className="size-3" />}
+                                                </span>
+                                                <span className="flex-1">{cc.display}</span>
+                                                {cc.isLinked && (
+                                                    <span className="text-xs text-muted-foreground">Linked</span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-                            );
-                        })}
+                            </div>
+                        ))}
                     </div>
                 )}
 
