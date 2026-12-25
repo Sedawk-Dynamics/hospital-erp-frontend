@@ -21,6 +21,8 @@ import {
 import { PatientDetailDialog } from '@/components/hospital/patient-detail-dialog';
 import { PatientGlobalHistoryDialog } from '@/components/hospital/patient-global-history-dialog';
 import type { Patient } from '@/types';
+import { useGenerateAbhaToken } from '@/hooks/use-abdm';
+import { LinkCareContextDialog } from '@/components/hospital/abha/link-care-context';
 
 const TABS: { key: PatientCategory; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Everyone who has visited the hospital' },
@@ -68,6 +70,7 @@ export default function HospitalPatientsPage() {
   const [mergeTarget, setMergeTarget] = useState<Patient | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Patient | null>(null);
+  const [linkTarget, setLinkTarget] = useState<Patient | null>(null);
 
   const { runsHospital, canAccess } = usePermissions();
   // Merging moves a person's whole record: the Hospital Admin's job (gap 031).
@@ -98,6 +101,28 @@ export default function HospitalPatientsPage() {
     setCategory(key);
     setPage(1);
   }, []);
+
+  const generateToken=useGenerateAbhaToken();
+  const [tokenLoadingId, setTokenLoadingId] = useState<string | null>(null);
+  const linkAbha=async(p:Patient)=>{
+      setTokenLoadingId(p.id);
+      try {
+        const res=await generateToken.mutateAsync({
+          abhaNumber:Number(String(p.abhaNumber ?? "").replace(/\D/g, '')),
+          abhaAddress:p.abhaAddress ?? '',
+          name: [p.firstName, p.lastName].filter(Boolean).join(' '),
+          gender: (p.gender?.[0]?.toUpperCase() ?? 'O'),                      // male→M, female→F
+          yearOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : 0,
+          hipId: (p as any).hipId ?? 'IN2410002937',
+        })
+        if(res){
+            setLinkTarget(p)
+        }
+      } catch (error) {
+      } finally {
+        setTokenLoadingId(null);
+      }
+  }
 
   return (
     <div className="space-y-5 animate-fade-in-up">
@@ -274,12 +299,15 @@ export default function HospitalPatientsPage() {
                     <td className="px-4 py-2.5 text-xs text-on-surface-variant">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
-
-                          <Button size="sm" variant="outline"  className='bg-green-400/15' title="Link records to ABHA">
-                            <ShieldPlus className="size-3.5" />
-                            Push Records to ABHA
+                        {p.abhaNumber &&
+                         <Button size="sm" onClick={()=>linkAbha(p)} disabled={tokenLoadingId === p.id} variant="outline"  className='bg-green-400/15 hover:bg-green-400/40' title="Link records to ABHA">
+                            {tokenLoadingId === p.id
+                              ? <Loader2 className="size-3.5 animate-spin" />
+                              : <ShieldPlus className="size-3.5" />}
+                            {tokenLoadingId === p.id ? 'Preparing…' : 'Push Records to ABHA'}
                           </Button>
-                      
+                        }
+                        
                         <Button
                           size="sm"
                           variant="outline"
@@ -333,6 +361,12 @@ export default function HospitalPatientsPage() {
           </tbody>
         </table>
 
+        <LinkCareContextDialog
+          patient={linkTarget}
+          open={!!linkTarget}
+          onOpenChange={(o:any) => !o && setLinkTarget(null)}
+          />
+
         {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-surface-container px-4 py-3">
@@ -365,5 +399,232 @@ export default function HospitalPatientsPage() {
       <RegisterInPlaceDialog patient={registerTarget} onClose={() => setRegisterTarget(null)} />
       <MergeDialog patient={mergeTarget} onClose={() => setMergeTarget(null)} />
     </div>
+
+    
   );
+
+  
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

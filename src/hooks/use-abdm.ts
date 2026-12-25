@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiGet, apiPost } from '@/lib/api';
 
 // ============================================================
@@ -99,6 +99,111 @@ export function useCreateAbhaAddress() {
   return useMutation({
     mutationFn: async (data: CreateAbhaAddressData) => {
       const res = await apiPost<AbdmM1Response>('/abdm/m1/enroll/address', data);
+      return res.data;
+    },
+  });
+}
+
+// ============================================================
+// ABDM M2 — care-context linking (HIP-initiated)
+// Mirrors hospital-erp-backend/src/modules/abdm/m2/validation.ts
+// ============================================================
+
+export interface GenerateAbhaTokenData {
+  abhaNumber: number;      // digits only, no dashes
+  abhaAddress: string;
+  name: string;            // must match the ABHA profile
+  gender: string;          // M | F | O
+  yearOfBirth: number;
+  hipId: string;
+}
+
+export interface LinkCareContextData {
+  abhaNumber?: number;
+  abhaAddress?: string;    // one of abhaNumber / abhaAddress required
+  hipId: string;
+  linkToken?: string;      // looked up server-side; not required from the client
+  patient: Array<{
+    referenceNumber: string;   // HIP patient id
+    display: string;
+    hiType: string;            // OPConsultation | Prescription | Invoice | ...
+    count: number;
+    careContexts: Array<{ referenceNumber: string; display: string }>;
+  }>;
+}
+
+export interface NotifyCareContextData {
+  hipId: string;
+  notification: {
+    patient: string;           // ABHA address
+    careContext: { patientReference: string; careContextReference: string };
+    hiTypes: string[];
+    date: string;              // ISO
+  };
+}
+
+export type AbdmM2Response = Record<string, unknown>;
+
+/** M2 step 1 — generate the link access token for a patient. */
+export function useGenerateAbhaToken() {
+  return useMutation({
+    mutationFn: async (data: GenerateAbhaTokenData) => {
+      const res = await apiPost<AbdmM2Response>('/abdm/m2/generate-token', data);
+      return res.data;
+    },
+  });
+}
+
+/** M2 step 2 — push (link) selected care-context references to ABDM. */
+export function useLinkCareContext() {
+  return useMutation({
+    mutationFn: async (data: LinkCareContextData) => {
+      const res = await apiPost<AbdmM2Response>('/abdm/m2/link/carecontext', data);
+      return res.data;
+    },
+  });
+}
+
+/** M2 — notify CM that an already-linked care context gained new hiTypes. */
+export function useNotifyCareContext() {
+  return useMutation({
+    mutationFn: async (data: NotifyCareContextData) => {
+      const res = await apiPost<AbdmM2Response>('/abdm/m2/link/context/notify', data);
+      return res.data;
+    },
+  });
+}
+
+// --- Linkable records (what the dialog lists) ---
+
+export interface LinkableCareContext {
+  referenceNumber: string;   // the record's id (visit/bill/…)
+  display: string;
+  isLinked: boolean;
+}
+
+export interface LinkableRecordGroup {
+  hiType: string;            // OPConsultation | Prescription | ...
+  display: string;           // patient name
+  referenceNumber: string;   // HIP patient id
+  count: number;
+  linkedCount: number;
+  status: 'NEW' | 'LINKED' | 'PARTIAL';
+  careContexts: LinkableCareContext[];
+}
+
+export interface LinkableRecordsResult {
+  patientId: string;
+  records: LinkableRecordGroup[];
+}
+
+/** M2 — fetch a patient's linkable care contexts, each tagged isLinked. */
+export function useLinkableRecords(patientId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['abdm', 'linkable-records', patientId],
+    enabled: !!patientId && enabled,
+    queryFn: async () => {
+      const res = await apiGet<LinkableRecordsResult>(`/abdm/m2/linkable-records/${patientId}`);
       return res.data;
     },
   });

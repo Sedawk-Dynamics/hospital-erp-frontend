@@ -207,6 +207,7 @@ export interface Patient {
   preferredLanguage?: string;
   nationalId?: string;
   abhaNumber?: string;
+  abhaAddress?:string;
   referredBy?: string;
   notes?: string;
   photoUrl?: string;
