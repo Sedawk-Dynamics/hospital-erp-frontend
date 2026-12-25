@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import Link from 'next/link';
-import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus } from 'lucide-react';
+import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus, ShieldPlus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -274,6 +274,12 @@ export default function HospitalPatientsPage() {
                     <td className="px-4 py-2.5 text-xs text-on-surface-variant">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
+
+                          <Button size="sm" variant="outline"  className='bg-green-400/15' title="Link records to ABHA">
+                            <ShieldPlus className="size-3.5" />
+                            Push Records to ABHA
+                          </Button>
+                      
                         <Button
                           size="sm"
                           variant="outline"
@@ -288,6 +294,8 @@ export default function HospitalPatientsPage() {
                           <Eye className="size-3.5" />
                           Details
                         </Button>
+
+
                         <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(p)} title="History across all hospitals">
                           <Building2 className="size-3.5" />
                           History
