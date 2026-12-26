@@ -448,9 +448,9 @@ function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRe
 
   if (status === 'GRANTED') {
     return (
-      <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-blue-400/15 hover:bg-blue-400/40" title="Fetch the records this consent covers">
+      <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-violet-500/15 hover:bg-violet-500/30 text-violet-700 dark:text-violet-300 border-violet-400/40" title="Consent granted — pull the records it covers">
         <BadgeCheck className="size-3.5" />
-        <span className="text-xs">Fetch Records</span>
+        <span className="text-xs">Consent granted · View Records</span>
       </Button>
     );
   }
