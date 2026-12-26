@@ -97,10 +97,16 @@ export function FetchFromAbhaDialog({ patient, open, onOpenChange }: FetchFromAb
                 abhaAddress: patient.abhaAddress,
                 hiTypes: data.hiTypes,
                 purposeCode: data.purpose,
-                // dates are yyyy-mm-dd from the inputs → ISO for ABDM
-                from: new Date(data.from).toISOString(),
-                to: new Date(data.to).toISOString(),
-                dataEraseAt: new Date(data.dataEraseAt).toISOString(),
+                // dates are yyyy-mm-dd → ISO. from = start of day, to = end of day,
+                // so records created any time on the 'to' day are inside the window.
+                // if 'to' is today, cap at "now" (ABDM rejects a future 'to').
+                from: new Date(`${data.from}T00:00:00.000Z`).toISOString(),
+                to: (() => {
+                    const end = new Date(`${data.to}T23:59:59.999Z`);
+                    const now = new Date();
+                    return (end > now ? now : end).toISOString();
+                })(),
+                dataEraseAt: new Date(`${data.dataEraseAt}T23:59:59.999Z`).toISOString(),
             });
             // DB row is now REQUESTED → refresh the row cell so it flips to the pill
             await queryClient.invalidateQueries({ queryKey: ['abdm', 'consent-status', patient.id] });
