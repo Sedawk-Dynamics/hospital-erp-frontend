@@ -21,7 +21,7 @@ import {
 import { PatientDetailDialog } from '@/components/hospital/patient-detail-dialog';
 import { PatientGlobalHistoryDialog } from '@/components/hospital/patient-global-history-dialog';
 import type { Patient } from '@/types';
-import { useGenerateAbhaToken } from '@/hooks/use-abdm';
+import { useConsentStatus, useGenerateAbhaToken } from '@/hooks/use-abdm';
 import { LinkCareContextDialog } from '@/components/hospital/abha/link-care-context';
 import { FetchFromAbhaDialog } from '@/components/hospital/abha/fetch-from-abha-dialog';
 
@@ -335,12 +335,7 @@ export default function HospitalPatientsPage() {
                         }
 
                         {p.abhaNumber &&
-                         <Button size="sm" onClick={()=>setFetchTarget(p)} disabled={tokenLoadingId === p.id} variant="outline"  className='bg-green-400/15 hover:bg-green-400/40' title="Request records from ABHA">
-                            {tokenLoadingId === p.id
-                              ? <Loader2 className="size-3.5 animate-spin" />
-                              : <ShieldPlus className="size-3.5" />}
-                            <span className="text-xs">{tokenLoadingId === p.id ? 'Fetching....' : 'Fetch from ABHA'}</span>
-                          </Button>
+                          <AbhaFetchCell patient={p} onRequest={() => setFetchTarget(p)} />
                         }
                         {canMerge && !temp && (
                           <Button
@@ -421,10 +416,47 @@ export default function HospitalPatientsPage() {
       <MergeDialog patient={mergeTarget} onClose={() => setMergeTarget(null)} />
     </div>
 
-    
+
   );
 
-  
+
+}
+
+// Per-row ABHA fetch cell: reads the patient's consent status and shows the right control.
+// null → "Fetch from ABHA" (request) · REQUESTED → pill · GRANTED → "Fetch Records"
+function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRequest: () => void; onFetch?: () => void }) {
+  const { data, isLoading } = useConsentStatus(patient.id);
+  const status = data?.status ?? null;
+
+  if (isLoading) {
+    return <Loader2 className="size-3.5 animate-spin text-muted-foreground" />;
+  }
+
+  if (status === 'REQUESTED') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-400" title="Waiting for the patient to approve in their PHR app">
+        <Clock className="size-3" />
+        Consent requested
+      </span>
+    );
+  }
+
+  if (status === 'GRANTED') {
+    return (
+      <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-blue-400/15 hover:bg-blue-400/40" title="Fetch the records this consent covers">
+        <BadgeCheck className="size-3.5" />
+        <span className="text-xs">Fetch Records</span>
+      </Button>
+    );
+  }
+
+  // null (never requested) or DENIED / EXPIRED / REVOKED → allow (re)request
+  return (
+    <Button size="sm" onClick={onRequest} variant="outline" className="bg-green-400/15 hover:bg-green-400/40" title="Request records from ABHA">
+      <ShieldPlus className="size-3.5" />
+      <span className="text-xs">{status ? 'Request again' : 'Fetch from ABHA'}</span>
+    </Button>
+  );
 }
 
 

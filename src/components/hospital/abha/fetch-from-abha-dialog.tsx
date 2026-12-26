@@ -31,6 +31,7 @@ import {
     PURPOSES,
 } from '@/lib/schema/fetch-from-abha-schema';
 import { useRequestConsent } from '@/hooks/use-abdm';
+import { useQueryClient } from '@tanstack/react-query';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const yearAgoISO = () => {
@@ -74,6 +75,7 @@ export function FetchFromAbhaDialog({ patient, open, onOpenChange }: FetchFromAb
     const to = watch('to');
 
     const reqConsent=useRequestConsent();
+    const queryClient=useQueryClient();
 
     const toggleType = (t: (typeof HI_TYPES)[number]) => {
         const next = hiTypes.includes(t) ? hiTypes.filter((x) => x !== t) : [...hiTypes, t];
@@ -100,6 +102,8 @@ export function FetchFromAbhaDialog({ patient, open, onOpenChange }: FetchFromAb
                 to: new Date(data.to).toISOString(),
                 dataEraseAt: new Date(data.dataEraseAt).toISOString(),
             });
+            // DB row is now REQUESTED → refresh the row cell so it flips to the pill
+            await queryClient.invalidateQueries({ queryKey: ['abdm', 'consent-status', patient.id] });
             toast.success('Consent requested — the patient must approve it in their PHR app.');
             onOpenChange(false);
         } catch (e) {

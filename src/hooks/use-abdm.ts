@@ -198,6 +198,28 @@ export function useRequestConsent() {
   });
 }
 
+export type ConsentStatus = 'REQUESTED' | 'GRANTED' | 'DENIED' | 'EXPIRED' | 'REVOKED' | null;
+
+export interface ConsentStatusResult {
+  status: ConsentStatus;        // null = never requested
+  requestId?: string;
+  consentRequestId?: string | null;
+  artefactIds?: string[];
+  updatedAt?: string;
+}
+
+/** M3 — read the locally-stored consent status for a patient (reflects the on-notify callback). */
+export function useConsentStatus(patientId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['abdm', 'consent-status', patientId],
+    enabled: !!patientId && enabled,
+    queryFn: async () => {
+      const res = await apiGet<ConsentStatusResult>(`/abdm/m3/consent/${patientId}/status`);
+      return res.data;
+    },
+  });
+}
+
 // --- Linkable records (what the dialog lists) ---
 
 // One care context = one encounter (OPD visit or IPD admission).
