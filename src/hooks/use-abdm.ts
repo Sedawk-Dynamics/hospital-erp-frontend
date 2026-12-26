@@ -174,6 +174,30 @@ export function useNotifyCareContext() {
   });
 }
 
+// --- M3 (HIU) — request consent to fetch a patient's records from ABHA ---
+
+export interface RequestConsentData {
+  abhaAddress: string;
+  hiTypes: string[];
+  purposeCode: string;   // CAREMGT | BTG | ...  (backend maps to text)
+  from: string;          // ISO
+  to: string;            // ISO
+  dataEraseAt: string;   // ISO
+  hipId?: string;        // optional scope; else backend/config default
+  hiuId?: string;
+  // backend fills purpose.text, accessMode, frequency, requesterId, hip/hiu defaults
+}
+
+/** M3 step 1 — request consent from the patient to view their ABHA records. */
+export function useRequestConsent() {
+  return useMutation({
+    mutationFn: async (data: RequestConsentData) => {
+      const res = await apiPost<AbdmM2Response>('/abdm/m3/req-consent', data);
+      return res.data;
+    },
+  });
+}
+
 // --- Linkable records (what the dialog lists) ---
 
 // One care context = one encounter (OPD visit or IPD admission).

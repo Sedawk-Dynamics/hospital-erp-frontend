@@ -23,6 +23,7 @@ import { PatientGlobalHistoryDialog } from '@/components/hospital/patient-global
 import type { Patient } from '@/types';
 import { useGenerateAbhaToken } from '@/hooks/use-abdm';
 import { LinkCareContextDialog } from '@/components/hospital/abha/link-care-context';
+import { FetchFromAbhaDialog } from '@/components/hospital/abha/fetch-from-abha-dialog';
 
 const TABS: { key: PatientCategory; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Everyone who has visited the hospital' },
@@ -65,6 +66,8 @@ export default function HospitalPatientsPage() {
   const [category, setCategory] = useState<PatientCategory>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+
+  const [fetchTarget,setFetchTarget]=useState<Patient | null>(null);
 
   const [registerTarget, setRegisterTarget] = useState<Patient | null>(null);
   const [mergeTarget, setMergeTarget] = useState<Patient | null>(null);
@@ -299,14 +302,7 @@ export default function HospitalPatientsPage() {
                     <td className="px-4 py-2.5 text-xs text-on-surface-variant">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
-                        {p.abhaNumber &&
-                         <Button size="sm" onClick={()=>linkAbha(p)} disabled={tokenLoadingId === p.id} variant="outline"  className='bg-green-400/15 hover:bg-green-400/40' title="Link records to ABHA">
-                            {tokenLoadingId === p.id
-                              ? <Loader2 className="size-3.5 animate-spin" />
-                              : <ShieldPlus className="size-3.5" />}
-                            {tokenLoadingId === p.id ? 'Preparing…' : 'Push Records to ABHA'}
-                          </Button>
-                        }
+                        
                         
                         <Button
                           size="sm"
@@ -328,6 +324,24 @@ export default function HospitalPatientsPage() {
                           <Building2 className="size-3.5" />
                           History
                         </Button>
+
+                        {p.abhaNumber &&
+                         <Button size="sm" onClick={()=>linkAbha(p)} disabled={tokenLoadingId === p.id} variant="outline"  className='bg-green-400/15 hover:bg-green-400/40' title="Link records to ABHA">
+                            {tokenLoadingId === p.id
+                              ? <Loader2 className="size-3.5 animate-spin" />
+                              : <ShieldPlus className="size-3.5" />}
+                            <span className="text-xs">{tokenLoadingId === p.id ? 'Preparing…' : 'Share to ABHA'}</span>
+                          </Button>
+                        }
+
+                        {p.abhaNumber &&
+                         <Button size="sm" onClick={()=>setFetchTarget(p)} disabled={tokenLoadingId === p.id} variant="outline"  className='bg-green-400/15 hover:bg-green-400/40' title="Request records from ABHA">
+                            {tokenLoadingId === p.id
+                              ? <Loader2 className="size-3.5 animate-spin" />
+                              : <ShieldPlus className="size-3.5" />}
+                            <span className="text-xs">{tokenLoadingId === p.id ? 'Fetching....' : 'Fetch from ABHA'}</span>
+                          </Button>
+                        }
                         {canMerge && !temp && (
                           <Button
                             size="sm"
@@ -366,6 +380,13 @@ export default function HospitalPatientsPage() {
           open={!!linkTarget}
           onOpenChange={(o:any) => !o && setLinkTarget(null)}
           />
+
+           <FetchFromAbhaDialog
+          patient={fetchTarget}
+          open={!!fetchTarget}
+          onOpenChange={(o) => !o && setFetchTarget(null)}
+          />
+
 
         {/* Pagination */}
         {totalPages > 1 && (
