@@ -434,9 +434,14 @@ function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRe
 
   if (status === 'REQUESTED') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-400" title="Waiting for the patient to approve in their PHR app">
-        <Clock className="size-3" />
-        Consent requested
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-400" title="Waiting for the patient to approve in their PHR app">
+          <Clock className="size-3" />
+          Consent requested
+        </span>
+        <Button size="sm" variant="ghost" onClick={onRequest} title="Send another consent request" className="h-6 px-1.5 text-xs text-muted-foreground">
+          Request again
+        </Button>
       </span>
     );
   }

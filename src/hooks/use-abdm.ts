@@ -208,7 +208,9 @@ export interface ConsentStatusResult {
   updatedAt?: string;
 }
 
-/** M3 — read the locally-stored consent status for a patient (reflects the on-notify callback). */
+/** M3 — read the locally-stored consent status for a patient (reflects the on-notify callback).
+ *  While the status is REQUESTED it polls every 20s so the cell flips to GRANTED/DENIED on its
+ *  own once the patient acts in their PHR; polling stops for any settled status. */
 export function useConsentStatus(patientId: string | null, enabled = true) {
   return useQuery({
     queryKey: ['abdm', 'consent-status', patientId],
@@ -217,6 +219,9 @@ export function useConsentStatus(patientId: string | null, enabled = true) {
       const res = await apiGet<ConsentStatusResult>(`/abdm/m3/consent/${patientId}/status`);
       return res.data;
     },
+    // poll only while awaiting the patient's decision
+    refetchInterval: (query) =>
+      query.state.data?.status === 'REQUESTED' ? 20_000 : false,
   });
 }
 
