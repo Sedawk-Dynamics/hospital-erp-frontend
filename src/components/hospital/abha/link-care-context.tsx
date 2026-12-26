@@ -27,11 +27,9 @@ interface LinkCareContextDialogProps {
 export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareContextDialogProps) {
     const { data, isLoading, isError, refetch } = useLinkableRecords(patient?.id ?? null, open);
     const linkCareContext = useLinkCareContext();
-    const groups = data?.records ?? [];
+    const records = data ?? [];
 
-    console.log(data)
-
-    // multiselect: set of selected care-context reference numbers
+    // multiselect: set of selected encounter reference numbers (visit/admission id)
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const toggle = (ref: string) =>
         setSelected((prev) => {
@@ -46,23 +44,23 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
         [patient],
     );
 
-    // Build the link/carecontext payload (grouped by hiType) from the selected refs.
     const handleLink = async () => {
         if (!patient || selectedCount === 0) return;
-        const payload = groups
-            .map((g) => {
-                const picked = g.careContexts.filter((c) => selected.has(c.referenceNumber));
-                return {
-                    referenceNumber: g.referenceNumber,
-                    display: g.display,
-                    hiType: g.hiType,
-                    count: picked.length,
-                    careContexts: picked.map((c) => ({ referenceNumber: c.referenceNumber, display: c.display })),
-                };
-            })
-            .filter((g) => g.count > 0);
+        const picked = records.filter((r) => selected.has(r.referenceNumber) && !r.isLinked);
+        if (picked.length === 0) return;
 
-        if (payload.length === 0) return;
+        const byType = new Map<string, typeof picked>();
+        for (const r of picked) {
+            if (!byType.has(r.hiType)) byType.set(r.hiType, []);
+            byType.get(r.hiType)!.push(r);
+        }
+        const payload = [...byType.entries()].map(([hiType, recs]) => ({
+            referenceNumber: patient.id,            // patient identifier at the HIP
+            display: patientName || patient.id,
+            hiType,
+            count: recs.length,
+            careContexts: recs.map((r) => ({ referenceNumber: r.referenceNumber, display: r.display })),
+        }));
 
         try {
             await linkCareContext.mutateAsync({
@@ -81,7 +79,7 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <ShieldPlus className="size-4" />
@@ -105,59 +103,55 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                     </div>
                 )}
 
-                {!isLoading && !isError && groups.length === 0 && (
+                {!isLoading && !isError && records.length === 0 && (
                     <p className="py-8 text-center text-sm text-muted-foreground">No records available to link.</p>
                 )}
 
-                {!isLoading && !isError && groups.length > 0 && (
-                    <div className="space-y-4">
-                        {groups.map((g) => (
-                            <div key={g.hiType}>
-                                <div className="mb-1.5 flex items-center gap-2">
-                                    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">HI Type:</span>
-                                    <span className="text-sm font-semibold">{g.hiType}</span>
-                                    <span className="text-xs text-muted-foreground">({g.count})</span>
-                                </div>
-                                <div className="space-y-1 grid grid-cols-2 gap-4">
-                                    {g.careContexts.map((cc) => {
-                                        const isSel = selected.has(cc.referenceNumber);
-                                        return (
-                                            <button
-                                                key={cc.referenceNumber}
-                                                type="button"
-                                                disabled={cc.isLinked}
-                                                onClick={() => toggle(cc.referenceNumber)}
-                                                className={cn(
-                                                    'flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left text-sm transition',
-                                                    cc.isLinked
-                                                        ? 'cursor-not-allowed border-muted bg-muted/30 text-muted-foreground'
-                                                        : isSel
-                                                            ? 'border-primary bg-primary/5'
-                                                            : 'hover:bg-muted/50',
-                                                )}
-                                            >
-                                                <span
-                                                    className={cn(
-                                                        'flex size-4 shrink-0 items-center justify-center rounded border',
-                                                        cc.isLinked
-                                                            ? 'border-muted-foreground/40 bg-muted'
-                                                            : isSel
-                                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                                : 'border-muted-foreground/40',
-                                                    )}
-                                                >
-                                                    {(cc.isLinked || isSel) && <Check className="size-3" />}
-                                                </span>
-                                                <span className="flex-1">{cc.display}</span>
-                                                {cc.isLinked && (
-                                                    <span className="text-xs text-muted-foreground">Linked</span>
-                                                )}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
+                {!isLoading && !isError && records.length > 0 && (
+                    <div className="grid grid-cols-1 gap-3 ">
+                        {records.map((r) => {
+                            const isSel = selected.has(r.referenceNumber);
+                            return (
+                                <button
+                                    key={r.referenceNumber}
+                                    type="button"
+                                    disabled={r.isLinked}
+                                    onClick={() => toggle(r.referenceNumber)}
+                                    className={cn(
+                                        'flex w-full items-start gap-2.5 rounded-md border px-3 py-2.5 text-left transition',
+                                        r.isLinked
+                                            ? 'cursor-not-allowed border-muted bg-muted/30 text-muted-foreground'
+                                            : isSel
+                                                ? 'border-primary bg-primary/5'
+                                                : 'hover:bg-muted/50',
+                                    )}
+                                >
+                                    <span
+                                        className={cn(
+                                            'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border',
+                                            r.isLinked
+                                                ? 'border-muted-foreground/40 bg-muted'
+                                                : isSel
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'border-muted-foreground/40',
+                                        )}
+                                    >
+                                        {(r.isLinked || isSel) && <Check className="size-3" />}
+                                    </span>
+                                    <span className="flex-1">
+                                        <span className="flex items-center gap-2">
+                                            <span className="text-sm font-medium">{r.display}</span>
+                                            {r.isLinked && <span className="text-xs text-muted-foreground">Linked</span>}
+                                        </span>
+                                        {r.includes.length > 0 && (
+                                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                Includes: {r.includes.join(', ')}
+                                            </span>
+                                        )}
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </div>
                 )}
 

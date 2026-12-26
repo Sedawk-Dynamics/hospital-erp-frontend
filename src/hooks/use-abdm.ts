@@ -176,28 +176,19 @@ export function useNotifyCareContext() {
 
 // --- Linkable records (what the dialog lists) ---
 
-export interface LinkableCareContext {
-  referenceNumber: string;   // the record's id (visit/bill/…)
-  display: string;
-  isLinked: boolean;
+// One care context = one encounter (OPD visit or IPD admission).
+export interface LinkableRecord {
+  referenceNumber: string;   // encounter id (visit or admission)
+  display: string;           // non-clinical label, e.g. "OPD records 2026-12-26"
+  date: string;              // earliest record date in the encounter
+  hiType: string;            // representative type: OPConsultation | DischargeSummary | …
+  includes: string[];        // all content types in the encounter (display only)
+  isLinked: boolean;         // already linked to the ABHA
 }
 
-export interface LinkableRecordGroup {
-  hiType: string;            // OPConsultation | Prescription | ...
-  display: string;           // patient name
-  referenceNumber: string;   // HIP patient id
-  count: number;
-  linkedCount: number;
-  status: 'NEW' | 'LINKED' | 'PARTIAL';
-  careContexts: LinkableCareContext[];
-}
+export type LinkableRecordsResult = LinkableRecord[];
 
-export interface LinkableRecordsResult {
-  patientId: string;
-  records: LinkableRecordGroup[];
-}
-
-/** M2 — fetch a patient's linkable care contexts, each tagged isLinked. */
+/** M2 — fetch a patient's linkable care contexts (one per encounter), each tagged isLinked. */
 export function useLinkableRecords(patientId: string | null, enabled = true) {
   return useQuery({
     queryKey: ['abdm', 'linkable-records', patientId],
