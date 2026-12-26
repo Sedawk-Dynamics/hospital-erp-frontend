@@ -13,7 +13,7 @@ import { Loader2, ShieldPlus, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/utils';
-import { useLinkableRecords, useLinkCareContext } from '@/hooks/use-abdm';
+import { useLinkableRecords, useLinkCareContext, useNotifyCareContext } from '@/hooks/use-abdm';
 import type { Patient } from '@/types';
 
 const DEFAULT_HIP_ID = 'IN2410002937'; // TODO: resolve per facility
@@ -27,6 +27,7 @@ interface LinkCareContextDialogProps {
 export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareContextDialogProps) {
     const { data, isLoading, isError, refetch } = useLinkableRecords(patient?.id ?? null, open);
     const linkCareContext = useLinkCareContext();
+    const notifyCareContext = useNotifyCareContext();
     const records = data ?? [];
 
     // multiselect: set of selected encounter reference numbers (visit/admission id)
@@ -46,34 +47,58 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
 
     const handleLink = async () => {
         if (!patient || selectedCount === 0) return;
-        const picked = records.filter((r) => selected.has(r.referenceNumber) && !r.isLinked);
+        const statusOf = (r: (typeof records)[number]) => r.status ?? (r.isLinked ? 'LINKED' : 'NEW');
+        const picked = records.filter((r) => selected.has(r.referenceNumber) && statusOf(r) !== 'LINKED');
         if (picked.length === 0) return;
 
-        const byType = new Map<string, typeof picked>();
-        for (const r of picked) {
-            if (!byType.has(r.hiType)) byType.set(r.hiType, []);
-            byType.get(r.hiType)!.push(r);
-        }
-        const payload = [...byType.entries()].map(([hiType, recs]) => ({
-            referenceNumber: patient.id,            // patient identifier at the HIP
-            display: patientName || patient.id,
-            hiType,
-            count: recs.length,
-            careContexts: recs.map((r) => ({ referenceNumber: r.referenceNumber, display: r.display })),
-        }));
+        // NEW → link/carecontext ; UPDATED → link/context/notify
+        const fresh = picked.filter((r) => statusOf(r) === 'NEW');
+        const updated = picked.filter((r) => statusOf(r) === 'UPDATED');
 
         try {
-            await linkCareContext.mutateAsync({
-                abhaAddress: patient.abhaAddress,
-                abhaNumber: patient.abhaNumber ? Number(String(patient.abhaNumber).replace(/\D/g, '')) : undefined,
-                hipId: DEFAULT_HIP_ID,
-                patient: payload,
-            });
-            toast.success('Records submitted for linking to ABHA.');
+            // 1) link the brand-new encounters, grouped by representative hiType
+            if (fresh.length > 0) {
+                const byType = new Map<string, typeof fresh>();
+                for (const r of fresh) {
+                    if (!byType.has(r.hiType)) byType.set(r.hiType, []);
+                    byType.get(r.hiType)!.push(r);
+                }
+                const payload = [...byType.entries()].map(([hiType, recs]) => ({
+                    referenceNumber: patient.id,            // patient identifier at the HIP
+                    display: patientName || patient.id,
+                    hiType,
+                    count: recs.length,
+                    careContexts: recs.map((r) => ({ referenceNumber: r.referenceNumber, display: r.display })),
+                }));
+                await linkCareContext.mutateAsync({
+                    abhaAddress: patient.abhaAddress,
+                    abhaNumber: patient.abhaNumber ? Number(String(patient.abhaNumber).replace(/\D/g, '')) : undefined,
+                    hipId: DEFAULT_HIP_ID,
+                    patient: payload,
+                });
+            }
+
+            // 2) notify each already-linked encounter that gained records (one call per encounter)
+            for (const r of updated) {
+                await notifyCareContext.mutateAsync({
+                    hipId: DEFAULT_HIP_ID,
+                    notification: {
+                        patient: patient.abhaAddress ?? '',
+                        careContext: { patientReference: patient.id, careContextReference: r.referenceNumber },
+                        hiTypes: r.includes.length ? r.includes : [r.hiType],
+                        date: r.lastUpdated ?? r.date,
+                    },
+                });
+            }
+
+            const parts: string[] = [];
+            if (fresh.length) parts.push(`${fresh.length} linked`);
+            if (updated.length) parts.push(`${updated.length} update${updated.length > 1 ? 's' : ''} notified`);
+            toast.success(`Records submitted to ABHA (${parts.join(', ')}).`);
             setSelected(new Set());
             onOpenChange(false);
         } catch (e) {
-            toast.error(getApiErrorMessage(e, 'Failed to link records'));
+            toast.error(getApiErrorMessage(e, 'Failed to push records'));
         }
     };
 
@@ -110,16 +135,19 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                 {!isLoading && !isError && records.length > 0 && (
                     <div className="grid grid-cols-1 gap-3 ">
                         {records.map((r) => {
+                            // fall back to isLinked when the backend hasn't sent status yet
+                            const status = r.status ?? (r.isLinked ? 'LINKED' : 'NEW');
+                            const selectable = status !== 'LINKED';
                             const isSel = selected.has(r.referenceNumber);
                             return (
                                 <button
                                     key={r.referenceNumber}
                                     type="button"
-                                    disabled={r.isLinked}
+                                    disabled={!selectable}
                                     onClick={() => toggle(r.referenceNumber)}
                                     className={cn(
                                         'flex w-full items-start gap-2.5 rounded-md border px-3 py-2.5 text-left transition',
-                                        r.isLinked
+                                        !selectable
                                             ? 'cursor-not-allowed border-muted bg-muted/30 text-muted-foreground'
                                             : isSel
                                                 ? 'border-primary bg-primary/5'
@@ -129,19 +157,28 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                                     <span
                                         className={cn(
                                             'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border',
-                                            r.isLinked
+                                            !selectable
                                                 ? 'border-muted-foreground/40 bg-muted'
                                                 : isSel
                                                     ? 'border-primary bg-primary text-primary-foreground'
                                                     : 'border-muted-foreground/40',
                                         )}
                                     >
-                                        {(r.isLinked || isSel) && <Check className="size-3" />}
+                                        {(status === 'LINKED' || isSel) && <Check className="size-3" />}
                                     </span>
                                     <span className="flex-1">
                                         <span className="flex items-center gap-2">
                                             <span className="text-sm font-medium">{r.display}</span>
-                                            {r.isLinked && <span className="text-xs text-muted-foreground">Linked</span>}
+                                            {status === 'LINKED' && (
+                                                <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-medium text-green-700 dark:text-green-400">
+                                                    Linked
+                                                </span>
+                                            )}
+                                            {status === 'UPDATED' && (
+                                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                                                    Updated
+                                                </span>
+                                            )}
                                         </span>
                                         {r.includes.length > 0 && (
                                             <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -159,9 +196,11 @@ export function LinkCareContextDialog({ patient, open, onOpenChange }: LinkCareC
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
                     <Button
                         onClick={handleLink}
-                        disabled={selectedCount === 0 || linkCareContext.isPending}
+                        disabled={selectedCount === 0 || linkCareContext.isPending || notifyCareContext.isPending}
                     >
-                        {linkCareContext.isPending ? 'Linking…' : `Link Records (${selectedCount})`}
+                        {linkCareContext.isPending || notifyCareContext.isPending
+                            ? 'Pushing…'
+                            : `Push Selected (${selectedCount})`}
                     </Button>
                 </div>
             </DialogContent>

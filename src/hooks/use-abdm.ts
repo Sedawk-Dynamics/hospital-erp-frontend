@@ -184,6 +184,8 @@ export interface LinkableRecord {
   hiType: string;            // representative type: OPConsultation | DischargeSummary | …
   includes: string[];        // all content types in the encounter (display only)
   isLinked: boolean;         // already linked to the ABHA
+  lastUpdated?: string;      // latest record date in the encounter
+  status?: 'NEW' | 'LINKED' | 'UPDATED'; // NEW=not linked, UPDATED=changed since link, LINKED=up to date
 }
 
 export type LinkableRecordsResult = LinkableRecord[];
