@@ -225,6 +225,28 @@ export function useConsentStatus(patientId: string | null, enabled = true) {
   });
 }
 
+export interface RequestHealthInformationData {
+  consentId?: string;                 // the GRANTED consent artefact id
+  from: string;
+  to: string ; // ISO, within the consent window
+  hiuId?: string;                    // optional; backend/config default otherwise
+}
+
+/** M3 step 2 — after consent is GRANTED, ask ABDM for the actual records.
+ *  Returns a 202 ack; the HIP then pushes the encrypted FHIR to our transfer callback. */
+export function useRequestHealthInformation() {
+  return useMutation({
+    mutationFn: async (data: RequestHealthInformationData) => {
+      const res = await apiPost<AbdmM2Response>('/abdm/m3/health-information/request', {
+        consentId: data.consentId,
+        hiuId: data.hiuId,
+        dateRange: { from: data.from, to: data.to },
+      });
+      return res.data;
+    },
+  });
+}
+
 // --- Linkable records (what the dialog lists) ---
 
 // One care context = one encounter (OPD visit or IPD admission).

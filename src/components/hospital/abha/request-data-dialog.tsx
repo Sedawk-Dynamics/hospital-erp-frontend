@@ -16,13 +16,11 @@ import type { Patient } from '@/types';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { requestDataSchema, RequestDataType } from '@/lib/schema/request-data-schema';
+import { useRequestHealthInformation, useConsentStatus } from '@/hooks/use-abdm';
+import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/utils';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
-const yearAgoISO = () => {
-    const d = new Date();
-    d.setFullYear(d.getFullYear() - 1);
-    return d.toISOString().slice(0, 10);
-};
 
 interface RequestDataDialogProps {
     patient: Patient | null;
@@ -31,18 +29,42 @@ interface RequestDataDialogProps {
 }
 
 export function RequestDataDialog({ patient, open, onOpenChange }: RequestDataDialogProps) {
+    const requestInformation=useRequestHealthInformation();
+    const { data: consent } = useConsentStatus(patient?.id ?? null, open);
+    const consentId = consent?.artefactIds?.[0];
+
     const requestDataForm=useForm<RequestDataType>({resolver:zodResolver(requestDataSchema),defaultValues:{
         from:"",
         to:""
     }});
-
-    const from = requestDataForm.watch('from');
     const to=requestDataForm.watch('to');
 
     const patientName = useMemo(
         () => [patient?.firstName, patient?.lastName].filter(Boolean).join(' '),
         [patient],
     );
+
+    const onSubmit=async(data:RequestDataType)=>{
+        if (!consentId) {
+            toast.error('No granted consent found for this patient.');
+            return;
+        }
+        try {
+            await requestInformation.mutateAsync({
+                consentId,
+                from: new Date(`${data.from}T00:00:00.000Z`).toISOString(),
+                to: (() => {
+                    const end = new Date(`${data.to}T23:59:59.999Z`);
+                    const now = new Date();
+                    return (end > now ? now : end).toISOString();
+                })(),
+            });
+            toast.success('Records requested — they will arrive shortly.');
+            onOpenChange(false);
+        } catch (error) {
+            toast.error(getApiErrorMessage(error, 'Failed to request the records'));
+        }
+    }
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -59,7 +81,7 @@ export function RequestDataDialog({ patient, open, onOpenChange }: RequestDataDi
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4">
+                <form onSubmit={requestDataForm.handleSubmit(onSubmit)} className="space-y-4">
                     {/* Date range */}
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1.5">
@@ -88,9 +110,11 @@ export function RequestDataDialog({ patient, open, onOpenChange }: RequestDataDi
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Cancel
                         </Button>
-                        <Button type="button">Fetch Records</Button>
+                        <Button type="submit" disabled={requestInformation.isPending}>
+                            {requestInformation.isPending ? 'Requesting…' : 'Fetch Records'}
+                        </Button>
                     </div>
-                </div>
+                </form>
             </DialogContent>
         </Dialog>
     );
