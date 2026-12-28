@@ -24,6 +24,9 @@ import type { Patient } from '@/types';
 import { useConsentStatus, useGenerateAbhaToken } from '@/hooks/use-abdm';
 import { LinkCareContextDialog } from '@/components/hospital/abha/link-care-context';
 import { FetchFromAbhaDialog } from '@/components/hospital/abha/fetch-from-abha-dialog';
+import { RequestDataDialog } from '@/components/hospital/abha/request-data-dialog';
+import { fetchData } from 'pdfjs-dist/types/src/display/node_utils';
+import { setRequestMeta } from 'next/dist/server/request-meta';
 
 const TABS: { key: PatientCategory; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Everyone who has visited the hospital' },
@@ -74,6 +77,7 @@ export default function HospitalPatientsPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Patient | null>(null);
   const [linkTarget, setLinkTarget] = useState<Patient | null>(null);
+  const [requestData,setRequestData]=useState<Patient | null>(null);
 
   const { runsHospital, canAccess } = usePermissions();
   // Merging moves a person's whole record: the Hospital Admin's job (gap 031).
@@ -335,7 +339,7 @@ export default function HospitalPatientsPage() {
                         }
 
                         {p.abhaNumber &&
-                          <AbhaFetchCell patient={p} onRequest={() => setFetchTarget(p)} />
+                          <AbhaFetchCell patient={p} onRequest={() => setFetchTarget(p)} onFetch={()=>setRequestData(p)} />
                         }
                         {canMerge && !temp && (
                           <Button
@@ -380,6 +384,13 @@ export default function HospitalPatientsPage() {
           patient={fetchTarget}
           open={!!fetchTarget}
           onOpenChange={(o) => !o && setFetchTarget(null)}
+          />
+
+          <RequestDataDialog
+            patient={requestData}
+            open={!!requestData}
+            onOpenChange={(o)=>!o && setRequestData(null)}
+
           />
 
 
@@ -450,7 +461,7 @@ function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRe
     return (
       <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-violet-500/15 hover:bg-violet-500/30 text-violet-700 dark:text-violet-300 border-violet-400/40" title="Consent granted — pull the records it covers">
         <BadgeCheck className="size-3.5" />
-        <span className="text-xs">Consent granted · View Records</span>
+        <span className="text-xs">Consent granted · Request Records</span>
       </Button>
     );
   }
