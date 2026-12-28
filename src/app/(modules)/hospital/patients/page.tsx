@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import Link from 'next/link';
-import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus, ShieldPlus } from 'lucide-react';
+import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus, ShieldPlus, RotateCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +21,7 @@ import {
 import { PatientDetailDialog } from '@/components/hospital/patient-detail-dialog';
 import { PatientGlobalHistoryDialog } from '@/components/hospital/patient-global-history-dialog';
 import type { Patient } from '@/types';
-import { useConsentStatus, useGenerateAbhaToken } from '@/hooks/use-abdm';
+import { useConsentStatus, useDataRequestStatus, useGenerateAbhaToken } from '@/hooks/use-abdm';
 import { LinkCareContextDialog } from '@/components/hospital/abha/link-care-context';
 import { FetchFromAbhaDialog } from '@/components/hospital/abha/fetch-from-abha-dialog';
 import { RequestDataDialog } from '@/components/hospital/abha/request-data-dialog';
@@ -438,6 +438,8 @@ export default function HospitalPatientsPage() {
 function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRequest: () => void; onFetch?: () => void }) {
   const { data, isLoading } = useConsentStatus(patient.id);
   const status = data?.status ?? null;
+  // only track the data-request once consent is granted
+  const { data: fetchStatus } = useDataRequestStatus(patient.id, status === 'GRANTED');
 
   if (isLoading) {
     return <Loader2 className="size-3.5 animate-spin text-muted-foreground" />;
@@ -450,27 +452,56 @@ function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRe
           <Clock className="size-3" />
           Consent requested
         </span>
-        <Button size="sm" variant="ghost" onClick={onRequest} title="Send another consent request" className="h-6 px-1.5 text-xs text-muted-foreground">
-          Request again
+        <Button size="icon" variant="ghost" onClick={onRequest} title="Send another consent request" className="size-6 text-muted-foreground">
+          <RotateCw className="size-3.5" />
         </Button>
       </span>
     );
   }
 
   if (status === 'GRANTED') {
+    // records already pushed by the HIP and stored locally
+    if (fetchStatus?.received) {
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" title={`${fetchStatus.recordCount ?? 0} record(s) received from ABHA`}>
+            <BadgeCheck className="size-3" />
+            Records received
+          </span>
+          <Button size="icon" variant="ghost" onClick={() => onFetch?.()} title="Fetch again" className="size-6 text-muted-foreground">
+            <RotateCw className="size-3.5" />
+          </Button>
+        </span>
+      );
+    }
+    // consent granted, waiting on / ready to pull the data
     return (
       <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-violet-500/15 hover:bg-violet-500/30 text-violet-700 dark:text-violet-300 border-violet-400/40" title="Consent granted — pull the records it covers">
-        <BadgeCheck className="size-3.5" />
-        <span className="text-xs">Consent granted · Request Records</span>
+        {fetchStatus?.status === 'REQUESTED' ? <Loader2 className="size-3.5 animate-spin" /> : <BadgeCheck className="size-3.5" />}
+        <span className="text-xs">{fetchStatus?.status === 'REQUESTED' ? 'Fetching…' : 'Fetch Records'}</span>
       </Button>
     );
   }
 
-  // null (never requested) or DENIED / EXPIRED / REVOKED → allow (re)request
+  // DENIED / EXPIRED / REVOKED / REJECTED → show the status + allow re-request
+  if (status) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-1 text-xs font-medium text-red-700 dark:text-red-400" title="The consent request did not succeed — you can send a new one">
+          <Clock className="size-3" />
+          Consent {status.toLowerCase()}
+        </span>
+        <Button size="icon" variant="ghost" onClick={onRequest} title="Send another consent request" className="size-6 text-muted-foreground">
+          <RotateCw className="size-3.5" />
+        </Button>
+      </span>
+    );
+  }
+
   return (
     <Button size="sm" onClick={onRequest} variant="outline" className="bg-green-400/15 hover:bg-green-400/40" title="Request records from ABHA">
       <ShieldPlus className="size-3.5" />
-      <span className="text-xs">{status ? 'Request again' : 'Fetch from ABHA'}</span>
+      <span className="text-xs">Fetch from ABHA</span>
     </Button>
   );
 }

@@ -225,6 +225,30 @@ export function useConsentStatus(patientId: string | null, enabled = true) {
   });
 }
 
+export interface DataRequestStatusResult {
+  status: 'NONE' | 'REQUESTED' | 'TRANSFERRED' | string;
+  received?: boolean;
+  recordCount?: number;
+  requestedAt?: string;
+}
+
+/** M3 — read the locally-stored health-information data-request status for a patient
+ *  (reflects the /transfer callback). While REQUESTED it polls every 20s so the cell flips
+ *  to TRANSFERRED once the HIP pushes the encrypted records; polling stops once received. */
+export function useDataRequestStatus(patientId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['abdm', 'data-request-status', patientId],
+    enabled: !!patientId && enabled,
+    queryFn: async () => {
+      const res = await apiGet<DataRequestStatusResult>(`/abdm/m3/data-request/status/${patientId}`);
+      return res.data;
+    },
+    // poll only while awaiting the HIP push; stop once data lands
+    refetchInterval: (query) =>
+      query.state.data?.status === 'REQUESTED' && !query.state.data?.received ? 20_000 : false,
+  });
+}
+
 export interface RequestHealthInformationData {
   consentId?: string;                 // the GRANTED consent artefact id
   from: string;
