@@ -240,7 +240,8 @@ export function useRequestHealthInformation() {
       const res = await apiPost<AbdmM2Response>('/abdm/m3/health-information/request', {
         consentId: data.consentId,
         hiuId: data.hiuId,
-        dateRange: { from: data.from, to: data.to },
+        from: data.from,
+        to: data.to,
       });
       return res.data;
     },
