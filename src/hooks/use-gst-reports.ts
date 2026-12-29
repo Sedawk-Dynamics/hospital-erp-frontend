@@ -313,7 +313,17 @@ export const useGstr3b = (q: GstReportQuery, on = true) =>
     outwardNonGst: number;
     /** 3.2 — inter-State supplies to unregistered persons, per place of supply. */
     interStateUnregistered?: Array<{ placeOfSupplyStateCode: string | null; taxableValue: number; igstAmount: number }>;
-    inputTaxCredit: { available: number; reversed: number; net: number };
+    inputTaxCredit: {
+      /** Credit before goods returned or written off (blocked credit already excluded). */
+      beforeReturns?: number;
+      /** Tax on goods returned to suppliers, written off or expired — B-6, step R of B-3. */
+      returnedOrWrittenOff?: number;
+      /** True when B-6 could not be read and nothing was taken off. */
+      returnedUnreadable?: boolean;
+      available: number; reversed: number; net: number;
+    };
+    /** Credit owed back beyond this period's credit, added to the tax payable head by head. */
+    reversalAddedToLiability?: { igst: number; cgst: number; sgst: number };
     netTaxPayable: number;
     creditCarriedForward: number;
     creditNotesExcluded: number;
@@ -404,6 +414,10 @@ export const useItcReversal = (q: GstReportQuery, on = true) =>
     creditAvailable: number;
     totalInputTax?: number;
     blockedCredit?: { total: number; purchases: number; fromSuppliersWithoutGstin: number };
+    /** R — credit that went back with the goods (B-6). */
+    returnedCredit?: { total: number; vendorReturns: number; writeOffs: number; unreadable: boolean };
+    /** X — reversal beyond this period's credit, owed. */
+    creditToPayBack?: number;
     reversal: { total: number; d1: number; d2: number };
     netCreditAvailable: number;
     notes: string[];
@@ -431,6 +445,8 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       taxableValue: number; gstRatePercent: number | null; taxToReverse: number;
       /** Gap 273: the purchase-tax split stored on the return. */
       cgstAmount: number; sgstAmount: number; igstAmount: number;
+      /** Why the row is not reversed, or null when it counts: the return was rejected, or no credit was taken on the purchase. */
+      notCounted?: 'rejected' | 'credit_not_taken' | null;
     }>;
     /** Gap 273: damaged / expired pharmacy stock written off, with the credit to reverse. */
     pharmacyWriteOffs?: Array<{
@@ -438,6 +454,8 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       batchNumber: string | null; quantity: number; reason: string | null;
       purchaseInvoiceNumber: string | null; taxableValue: number; gstRatePercent: number | null;
       cgstAmount: number; sgstAmount: number; igstAmount: number; taxToReverse: number;
+      /** Why the row is not reversed, or null when it counts: the return was rejected, or no credit was taken on the purchase. */
+      notCounted?: 'rejected' | 'credit_not_taken' | null;
     }>;
     /** Expired pharmacy batches still on the shelf. */
     expiredPharmacyBatches?: Array<{
@@ -445,6 +463,8 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       batchNumber: string | null; expiryDate: string | null; quantity: number;
       purchaseInvoiceNumber: string | null; taxableValue: number; gstRatePercent: number | null;
       cgstAmount: number; sgstAmount: number; igstAmount: number; taxToReverse: number;
+      /** Why the row is not reversed, or null when it counts: the return was rejected, or no credit was taken on the purchase. */
+      notCounted?: 'rejected' | 'credit_not_taken' | null;
     }>;
     expiryWriteOffs: Array<{
       transactionId: string; date: string; itemName: string; supplierName: string | null;
@@ -459,6 +479,9 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       pharmacyWriteOffCgst?: number; pharmacyWriteOffSgst?: number; pharmacyWriteOffIgst?: number;
       /** Returns + pharmacy write-offs + expired pharmacy stock (gap 273). */
       totalTaxToReverse?: number;
+      totalCgstToReverse?: number; totalSgstToReverse?: number; totalIgstToReverse?: number;
+      /** Listed but not reversed: rejected returns, and goods bought on blocked credit. */
+      returnsNotCounted?: number; writeOffsNotCounted?: number;
     };
     notes: string[];
   }>('purchase-returns', '/gst/reports/purchase-returns', q, on);
