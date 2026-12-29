@@ -70,14 +70,14 @@ export default function HospitalPatientsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
-  const [fetchTarget,setFetchTarget]=useState<Patient | null>(null);
+  const [fetchTarget, setFetchTarget] = useState<Patient | null>(null);
 
   const [registerTarget, setRegisterTarget] = useState<Patient | null>(null);
   const [mergeTarget, setMergeTarget] = useState<Patient | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Patient | null>(null);
   const [linkTarget, setLinkTarget] = useState<Patient | null>(null);
-  const [requestData,setRequestData]=useState<Patient | null>(null);
+  const [requestData, setRequestData] = useState<Patient | null>(null);
 
   const { runsHospital, canAccess } = usePermissions();
   // Merging moves a person's whole record: the Hospital Admin's job (gap 031).
@@ -109,26 +109,26 @@ export default function HospitalPatientsPage() {
     setPage(1);
   }, []);
 
-  const generateToken=useGenerateAbhaToken();
+  const generateToken = useGenerateAbhaToken();
   const [tokenLoadingId, setTokenLoadingId] = useState<string | null>(null);
-  const linkAbha=async(p:Patient)=>{
-      setTokenLoadingId(p.id);
-      try {
-        const res=await generateToken.mutateAsync({
-          abhaNumber:Number(String(p.abhaNumber ?? "").replace(/\D/g, '')),
-          abhaAddress:p.abhaAddress ?? '',
-          name: [p.firstName, p.lastName].filter(Boolean).join(' '),
-          gender: (p.gender?.[0]?.toUpperCase() ?? 'O'),                      // male→M, female→F
-          yearOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : 0,
-          hipId: (p as any).hipId ?? 'IN2410002937',
-        })
-        if(res){
-            setLinkTarget(p)
-        }
-      } catch (error) {
-      } finally {
-        setTokenLoadingId(null);
+  const linkAbha = async (p: Patient) => {
+    setTokenLoadingId(p.id);
+    try {
+      const res = await generateToken.mutateAsync({
+        abhaNumber: Number(String(p.abhaNumber ?? "").replace(/\D/g, '')),
+        abhaAddress: p.abhaAddress ?? '',
+        name: [p.firstName, p.lastName].filter(Boolean).join(' '),
+        gender: (p.gender?.[0]?.toUpperCase() ?? 'O'),                      // male→M, female→F
+        yearOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : 0,
+        hipId: (p as any).hipId ?? 'IN2410002937',
+      })
+      if (res) {
+        setLinkTarget(p)
       }
+    } catch (error) {
+    } finally {
+      setTokenLoadingId(null);
+    }
   }
 
   return (
@@ -306,8 +306,8 @@ export default function HospitalPatientsPage() {
                     <td className="px-4 py-2.5 text-xs text-on-surface-variant">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
-                        
-                        
+
+
                         <Button
                           size="sm"
                           variant="outline"
@@ -330,7 +330,7 @@ export default function HospitalPatientsPage() {
                         </Button>
 
                         {p.abhaNumber &&
-                         <Button size="sm" onClick={()=>linkAbha(p)} disabled={tokenLoadingId === p.id} variant="outline"  className='bg-green-400/15 hover:bg-green-400/40' title="Link records to ABHA">
+                          <Button size="sm" onClick={() => linkAbha(p)} disabled={tokenLoadingId === p.id} variant="outline" className="bg-sky-500/15 hover:bg-sky-500/30 text-sky-700 dark:text-sky-300 border-sky-400/40" title="Share this hospital's records to the patient's ABHA">
                             {tokenLoadingId === p.id
                               ? <Loader2 className="size-3.5 animate-spin" />
                               : <ShieldPlus className="size-3.5" />}
@@ -339,7 +339,7 @@ export default function HospitalPatientsPage() {
                         }
 
                         {p.abhaNumber &&
-                          <AbhaFetchCell patient={p} onRequest={() => setFetchTarget(p)} onFetch={()=>setRequestData(p)} />
+                          <AbhaFetchCell patient={p} onRequest={() => setFetchTarget(p)} onFetch={() => setRequestData(p)} />
                         }
                         {canMerge && !temp && (
                           <Button
@@ -377,21 +377,21 @@ export default function HospitalPatientsPage() {
         <LinkCareContextDialog
           patient={linkTarget}
           open={!!linkTarget}
-          onOpenChange={(o:any) => !o && setLinkTarget(null)}
-          />
+          onOpenChange={(o: any) => !o && setLinkTarget(null)}
+        />
 
-           <FetchFromAbhaDialog
+        <FetchFromAbhaDialog
           patient={fetchTarget}
           open={!!fetchTarget}
           onOpenChange={(o) => !o && setFetchTarget(null)}
-          />
+        />
 
-          <RequestDataDialog
-            patient={requestData}
-            open={!!requestData}
-            onOpenChange={(o)=>!o && setRequestData(null)}
+        <RequestDataDialog
+          patient={requestData}
+          open={!!requestData}
+          onOpenChange={(o) => !o && setRequestData(null)}
 
-          />
+        />
 
 
         {/* Pagination */}
@@ -435,7 +435,7 @@ export default function HospitalPatientsPage() {
 
 // Per-row ABHA fetch cell: reads the patient's consent status and shows the right control.
 // null → "Fetch from ABHA" (request) · REQUESTED → pill · GRANTED → "Fetch Records"
-function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRequest: () => void; onFetch?: () => void }) {
+function AbhaFetchCell({ patient, onRequest, onFetch, onView }: { patient: Patient; onRequest: () => void; onFetch?: () => void; onView?: () => void }) {
   const { data, isLoading } = useConsentStatus(patient.id);
   const status = data?.status ?? null;
   // only track the data-request once consent is granted
@@ -464,12 +464,13 @@ function AbhaFetchCell({ patient, onRequest, onFetch }: { patient: Patient; onRe
     if (fetchStatus?.received) {
       return (
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" title={`${fetchStatus.recordCount ?? 0} record(s) received from ABHA`}>
-            <BadgeCheck className="size-3" />
-            Records received
-          </span>
-          <Button size="icon" variant="ghost" onClick={() => onFetch?.()} title="Fetch again" className="size-6 text-muted-foreground">
+          <Button size="sm" variant="outline" onClick={() => onView?.()} title="View the health records fetched from ABHA" className="bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-300 border-indigo-400/40">
+            <Eye className="size-3.5" />
+            <span className="text-xs">View ABHA Records</span>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => onFetch?.()} title="Request the latest records from ABHA again" className="bg-amber-500/15 hover:bg-amber-500/30 text-amber-700 dark:text-amber-400 border-amber-400/40">
             <RotateCw className="size-3.5" />
+            <span className="text-xs">Refresh</span>
           </Button>
         </span>
       );

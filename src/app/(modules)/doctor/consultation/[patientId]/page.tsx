@@ -17,7 +17,7 @@
 import { use, useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
 import {
   ArrowLeft,
   Activity,
@@ -63,6 +63,7 @@ import { familyKey, LIVE } from '@/components/shared/patient-history-panel';
 import { PatientSafetyBanner } from '@/components/shared/patient-safety-banner';
 import { InvestigationHistoryPanel } from '@/components/doctor/investigation-history-panel';
 import { PatientDocumentsPanel } from '@/components/shared/patient-documents-panel';
+import AbhaRecordsPanel from '@/components/hospital/abha/abha-records-panel';
 import { LabOrderDialog } from '@/components/doctor/lab-order-dialog';
 import { ImagingRequestDialog } from '@/components/doctor/imaging-request-dialog';
 import { AdmissionRequestDialog } from '@/components/doctor/admission-request-dialog';
@@ -1093,7 +1094,7 @@ export default function PatientConsultationPage({
   const [consultCollapsed, setConsultCollapsed] = useState(false);
   const [clinicalOpen, setClinicalOpen] = useState(false);
   const [activeClinical, setActiveClinical] = useState<
-    'medications' | 'history' | 'investigations' | 'drugs' | 'files' | null
+    'medications' | 'history' | 'investigations' | 'drugs' | 'files' | 'abha' | null
   >(null);
   const [labDialogOpen, setLabDialogOpen] = useState(false);
   const [imagingDialogOpen, setImagingDialogOpen] = useState(false);
@@ -1102,7 +1103,7 @@ export default function PatientConsultationPage({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunkRef = useRef<Blob[]>([])
 
-  const openClinical = (key: 'medications' | 'history' | 'investigations' | 'drugs' | 'files') => {
+  const openClinical = (key: 'medications' | 'history' | 'investigations' | 'drugs' | 'files' | 'abha') => {
     setActiveClinical(key);
     setClinicalOpen(true);
   };
@@ -1431,7 +1432,14 @@ export default function PatientConsultationPage({
                   Click any card for details
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+                <ClinicalCard
+                  label="Abha Records"
+                  subtitle="Records fetched from abha"
+                  icon={ShieldCheck}
+                  accent="border-primary"
+                  onClick={() => openClinical('abha')}
+                />
                 <ClinicalCard
                   label="Current Medications"
                   subtitle="Active prescriptions"
@@ -1663,6 +1671,12 @@ export default function PatientConsultationPage({
                 subtitle: 'Documents the patient uploaded, plus anything on file',
                 icon: FolderOpen,
                 panel: <PatientDocumentsPanel patientId={patient.id} />,
+              },
+              abha: {
+                title: 'ABHA Records',
+                subtitle: 'Records fetched from ABHA',
+                icon: ShieldCheck,
+                panel: <AbhaRecordsPanel patientId={patient.id} />,
               },
             } as const;
             const entry = activeClinical ? map[activeClinical] : null;

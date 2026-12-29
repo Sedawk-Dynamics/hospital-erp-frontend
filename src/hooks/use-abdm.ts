@@ -227,6 +227,7 @@ export function useConsentStatus(patientId: string | null, enabled = true) {
 
 export interface DataRequestStatusResult {
   status: 'NONE' | 'REQUESTED' | 'TRANSFERRED' | string;
+  transactionId?: string | null;
   received?: boolean;
   recordCount?: number;
   requestedAt?: string;
@@ -246,6 +247,37 @@ export function useDataRequestStatus(patientId: string | null, enabled = true) {
     // poll only while awaiting the HIP push; stop once data lands
     refetchInterval: (query) =>
       query.state.data?.status === 'REQUESTED' && !query.state.data?.received ? 20_000 : false,
+  });
+}
+
+// --- Received records (decrypted FHIR bundles) ---
+
+export interface ReceivedBundle {
+  careContextReference?: string;
+  bundle: unknown; // FHIR DocumentBundle (decrypted)
+}
+export interface ReceivedRecordsResult {
+  transactionId: string;
+  patientId: string;
+  count: number;
+  bundles: ReceivedBundle[];
+}
+
+/** M3 — fetch + decrypt the records pushed for a transaction (backend decrypts, returns FHIR). */
+export function useReceivedRecords(
+  transactionId: string | null,
+  patientId: string | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['abdm', 'received-records', transactionId, patientId],
+    enabled: !!transactionId && !!patientId && enabled,
+    queryFn: async () => {
+      const res = await apiGet<ReceivedRecordsResult>(
+        `/abdm/m3/records/${transactionId}?patientId=${encodeURIComponent(patientId!)}`,
+      );
+      return res.data;
+    },
   });
 }
 
