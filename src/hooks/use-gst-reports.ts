@@ -244,6 +244,11 @@ export const useExemptTurnover = (q: GstReportQuery, on = true) =>
     exemptTurnover: number;
     totalTurnover: number;
     exemptRatio: number;
+    /** M-19: notes against each kind of supply (negative = reduction), and the net figures Rule 42 uses. */
+    notesNetted?: { exempt: number; nilRated: number; nonGst: number; taxable: number; zeroRated: number; count: number };
+    netExemptTurnover?: number;
+    netTotalTurnover?: number;
+    netExemptRatio?: number;
     byDepartment: Array<{ department: string; exempt: number; taxable: number }>;
   }>('exempt-turnover', '/gst/reports/exempt-turnover', q, on);
 

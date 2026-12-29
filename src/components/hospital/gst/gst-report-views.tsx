@@ -699,9 +699,11 @@ export function ExemptTurnoverView({ q }: { q: Q }) {
       {/* Gap 282: 'Exempt ratio' is the ratio of the two figures beside it, so it has no drill of its own. */}
       <StatStrip
         stats={d.wire([
-          { label: 'Exempt turnover', value: money(data?.exemptTurnover) },
-          { label: 'Total turnover', value: money(data?.totalTurnover) },
-          { label: 'Exempt ratio', value: pct(data?.exemptRatio), hint: 'Rule 42 E ÷ F' },
+          // M-19: net of credit notes — the same figure as GSTR-1 Table 8 and
+          // GSTR-3B 3.1(c), and the E that B-3 uses.
+          { label: 'Exempt turnover', value: money(data?.netExemptTurnover ?? data?.exemptTurnover), hint: 'net of credit notes' },
+          { label: 'Total turnover', value: money(data?.netTotalTurnover ?? data?.totalTurnover), hint: 'net of credit notes' },
+          { label: 'Exempt ratio', value: pct(data?.netExemptRatio ?? data?.exemptRatio), hint: 'Rule 42 E ÷ F' },
           {
             label: 'Unclassified lines',
             value: String(data?.unclassified.count ?? 0),
@@ -713,6 +715,13 @@ export function ExemptTurnoverView({ q }: { q: Q }) {
       <ReportNotes
         notes={[
           'This ratio is the input to the Rule 42 / 43 reversal in B-3. It decides how much of the month’s input credit the hospital keeps — for a hospital it is the largest number on the sales side.',
+          ...(data?.notesNetted && data.notesNetted.count > 0
+            ? [
+                `Net of ${data.notesNetted.count} credit/debit note(s): exempt, nil-rated and non-GST bills ` +
+                  `${money(data.exemptTurnover)}, notes against them ${money(Math.round((data.notesNetted.exempt + data.notesNetted.nilRated + data.notesNetted.nonGst) * 100) / 100)}, ` +
+                  `net ${money(data.netExemptTurnover)} — the GSTR-1 Table 8 figure. The table below shows the bills before notes.`,
+              ]
+            : []),
         ]}
       />
       <div className="flex justify-end">
