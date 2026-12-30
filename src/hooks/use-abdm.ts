@@ -190,6 +190,92 @@ export function useVerifyAbhaNumberAadhaarOtp() {
   });
 }
 
+// ── Login with an ABHA address (auth methods come from the address search) ──
+
+/** ABHA-address login step 1 — search the address; returns its allowed sign-in methods. */
+export function useSearchAbhaAddressAuthMethods() {
+  return useMutation({
+    mutationFn: async (data: { abhaAddress: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/otp-methods', data);
+      return res.data;
+    },
+  });
+}
+
+/** ABHA-address login step 2 (mobile OTP) — send OTP to the mobile linked to the address. */
+export function useRequestAbhaAddressMobileOtp() {
+  return useMutation({
+    mutationFn: async (data: { abhaAddress: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/request/mobile-otp', data);
+      return res.data;
+    },
+  });
+}
+
+/** ABHA-address login step 2 (Aadhaar OTP) — send OTP to the Aadhaar linked to the address. */
+export function useRequestAbhaAddressAadhaarOtp() {
+  return useMutation({
+    mutationFn: async (data: { abhaAddress: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/request/aadhar-otp', data);
+      return res.data;
+    },
+  });
+}
+
+/** ABHA-address login step 3 (mobile OTP) — verify the OTP; returns the X-token. */
+export function useVerifyAbhaAddressMobileOtp() {
+  return useMutation({
+    mutationFn: async (data: { otp: string; txnId: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/verify/mobile-otp', data);
+      return res.data;
+    },
+  });
+}
+
+/** ABHA-address login step 3 (Aadhaar OTP) — verify the OTP; returns the X-token. */
+export function useVerifyAbhaAddressAadhaarOtp() {
+  return useMutation({
+    mutationFn: async (data: { otp: string; txnId: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/verify/aadhar-otp', data);
+      return res.data;
+    },
+  });
+}
+
+/** ABHA-address login step 4 — fetch the ABHA-address profile with the X-token. */
+export function useFetchAbhaAddressProfile() {
+  return useMutation({
+    mutationFn: async (data: { xToken: string }) => {
+      const res = await apiGet<AbdmM1Response>('/abdm/m1/abha-address/mobile/profile', {
+        headers: { 'x-token': data.xToken },
+      });
+      return res.data;
+    },
+  });
+}
+
+// ── Login with an Aadhaar number (OTP to the Aadhaar-linked mobile) ──
+
+/** Aadhaar-number login step 1 — send OTP to the Aadhaar-linked mobile. */
+export function useRequestAadhaarNumberOtp() {
+  return useMutation({
+    mutationFn: async (data: { aadharNumber: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/request/aadhar', data);
+      return res.data;
+    },
+  });
+}
+
+/** Aadhaar-number login step 2 — verify the OTP; returns the X-token. */
+export function useVerifyAadhaarNumberOtp() {
+  return useMutation({
+    mutationFn: async (data: { otp: string; txnId: string }) => {
+      const res = await apiPost<AbdmM1Response>('/abdm/m1/abha-address/login/verify/aadhar', data);
+      return res.data;
+    },
+  });
+}
+
 // ============================================================
 // ABDM M2 — care-context linking (HIP-initiated)
 // Mirrors hospital-erp-backend/src/modules/abdm/m2/validation.ts
