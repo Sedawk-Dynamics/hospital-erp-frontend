@@ -116,6 +116,7 @@ import MedicoLegalPanel from './medico-legal-panel';
 import IntoxicationExamPanel from './intoxication-exam-panel';
 import { useFastTrackCodes } from '@/hooks/use-fast-track';
 import ImagingOrderDetailDialog from './imaging-order-detail-dialog';
+import AbhaRecordsPanel from '../hospital/abha/abha-records-panel';
 
 // Hooks here return raw `ApiResponse<T>` — pull out the inner payload safely.
 function unwrapList<T>(value: unknown): T[] {
@@ -1700,6 +1701,8 @@ export default function IPPatientWorkspace({ admissionId, role, backHref }: IPPa
       <Tabs defaultValue={openTab === 'ledger' ? openTab : 'overview'} className="w-full">
         <TabsList variant="line" className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          
+          <TabsTrigger value="abha">Abha Records</TabsTrigger>
           {canSee('emar') && <TabsTrigger value="emar">eMAR</TabsTrigger>}
           {canSee('prescriptions') && (
             <TabsTrigger value="prescriptions">Prescriptions</TabsTrigger>
@@ -1757,6 +1760,12 @@ export default function IPPatientWorkspace({ admissionId, role, backHref }: IPPa
         {canSee('emar') && (
           <TabsContent value="emar" className="pt-4">
             <EmarTodayPanel admissionId={admissionId} role={role} />
+          </TabsContent>
+        )}
+
+        {canSee('abha') && (
+          <TabsContent value="abha" className="pt-4">
+             <AbhaRecordsPanel patientId={patientId}/>
           </TabsContent>
         )}
 

@@ -336,8 +336,8 @@ export function UserFormDialog({
                 <Input id="phone" {...register('phone')} />
               </div>
 
-              {/* Password - only in create mode, and not for someone who already
-                  works in another hospital of the same owner */}
+              {/* Password - only in create mode, and not for a linked account
+                  (they keep the password they already use). */}
               {!isEditMode && !isLinked && (
                 <div className="space-y-1.5 col-span-2">
                   <Label htmlFor="password">Password</Label>
@@ -355,6 +355,8 @@ export function UserFormDialog({
             </div>
           </div>
 
+          {/* Shown when the typed email already works in another hospital of the
+              same owner — email/phone/password live in the grid above. */}
           {isLinked && (
             <div
               role="status"
@@ -474,7 +476,7 @@ export function UserFormDialog({
                     />
                   </div>
                 ))}
-                
+
 
                 <div className="space-y-1.5">
                   <Label htmlFor="issuingCouncil">Issuing Council</Label>
@@ -500,23 +502,23 @@ export function UserFormDialog({
               {/* Digital Signature — toggle between draw and upload (UI only) */}
               <div className="space-y-2">
                 <Label>Digital Signature</Label>
-                  <Input
-                    id="signatureUpload"
-                    type="file"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) {
-                        setSignaturePreview(null);
-                        setValue('signatureUrl',e.target.files?.[0]);
-                        return;
-                      }
-                      // Show a local preview immediately.
-                      setSignaturePreview(URL.createObjectURL(file));
-                      setValue('signatureUrl',e.target.files?.[0]);
-                    }}
-                    accept="image/png,image/jpeg"
-                    className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
-                  />
+                <Input
+                  id="signatureUpload"
+                  type="file"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) {
+                      setSignaturePreview(null);
+                      setValue('signatureUrl', e.target.files?.[0]);
+                      return;
+                    }
+                    // Show a local preview immediately.
+                    setSignaturePreview(URL.createObjectURL(file));
+                    setValue('signatureUrl', e.target.files?.[0]);
+                  }}
+                  accept="image/png,image/jpeg"
+                  className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
+                />
               </div>
               {signaturePreview && <img src={signaturePreview} className="h-24 rounded-md border bg-white" />}
             </div>
@@ -549,6 +551,94 @@ export function UserFormDialog({
     </Dialog>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

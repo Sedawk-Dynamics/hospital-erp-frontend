@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import Link from 'next/link';
-import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus } from 'lucide-react';
+import { Users, Search, Loader2, Link2, ClipboardCheck, Eye, UserRound, BadgeCheck, Clock, Building2, FolderOpen, GitMerge, UserPlus, ShieldPlus, RotateCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,12 @@ import {
 import { PatientDetailDialog } from '@/components/hospital/patient-detail-dialog';
 import { PatientGlobalHistoryDialog } from '@/components/hospital/patient-global-history-dialog';
 import type { Patient } from '@/types';
+import { useConsentStatus, useDataRequestStatus, useGenerateAbhaToken } from '@/hooks/use-abdm';
+import { LinkCareContextDialog } from '@/components/hospital/abha/link-care-context';
+import { FetchFromAbhaDialog } from '@/components/hospital/abha/fetch-from-abha-dialog';
+import { RequestDataDialog } from '@/components/hospital/abha/request-data-dialog';
+import { fetchData } from 'pdfjs-dist/types/src/display/node_utils';
+import { setRequestMeta } from 'next/dist/server/request-meta';
 
 const TABS: { key: PatientCategory; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Everyone who has visited the hospital' },
@@ -64,10 +70,14 @@ export default function HospitalPatientsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
+  const [fetchTarget, setFetchTarget] = useState<Patient | null>(null);
+
   const [registerTarget, setRegisterTarget] = useState<Patient | null>(null);
   const [mergeTarget, setMergeTarget] = useState<Patient | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Patient | null>(null);
+  const [linkTarget, setLinkTarget] = useState<Patient | null>(null);
+  const [requestData, setRequestData] = useState<Patient | null>(null);
 
   const { runsHospital, canAccess } = usePermissions();
   // Merging moves a person's whole record: the Hospital Admin's job (gap 031).
@@ -98,6 +108,28 @@ export default function HospitalPatientsPage() {
     setCategory(key);
     setPage(1);
   }, []);
+
+  const generateToken = useGenerateAbhaToken();
+  const [tokenLoadingId, setTokenLoadingId] = useState<string | null>(null);
+  const linkAbha = async (p: Patient) => {
+    setTokenLoadingId(p.id);
+    try {
+      const res = await generateToken.mutateAsync({
+        abhaNumber: Number(String(p.abhaNumber ?? "").replace(/\D/g, '')),
+        abhaAddress: p.abhaAddress ?? '',
+        name: [p.firstName, p.lastName].filter(Boolean).join(' '),
+        gender: (p.gender?.[0]?.toUpperCase() ?? 'O'),                      // male→M, female→F
+        yearOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : 0,
+        hipId: (p as any).hipId ?? 'IN2410002937',
+      })
+      if (res) {
+        setLinkTarget(p)
+      }
+    } catch (error) {
+    } finally {
+      setTokenLoadingId(null);
+    }
+  }
 
   return (
     <div className="space-y-5 animate-fade-in-up">
@@ -274,6 +306,8 @@ export default function HospitalPatientsPage() {
                     <td className="px-4 py-2.5 text-xs text-on-surface-variant">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
+
+
                         <Button
                           size="sm"
                           variant="outline"
@@ -288,10 +322,25 @@ export default function HospitalPatientsPage() {
                           <Eye className="size-3.5" />
                           Details
                         </Button>
+
+
                         <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(p)} title="History across all hospitals">
                           <Building2 className="size-3.5" />
                           History
                         </Button>
+
+                        {p.abhaNumber &&
+                          <Button size="sm" onClick={() => linkAbha(p)} disabled={tokenLoadingId === p.id} variant="outline" className="bg-sky-500/15 hover:bg-sky-500/30 text-sky-700 dark:text-sky-300 border-sky-400/40" title="Share this hospital's records to the patient's ABHA">
+                            {tokenLoadingId === p.id
+                              ? <Loader2 className="size-3.5 animate-spin" />
+                              : <ShieldPlus className="size-3.5" />}
+                            <span className="text-xs">{tokenLoadingId === p.id ? 'Preparing…' : 'Share to ABHA'}</span>
+                          </Button>
+                        }
+
+                        {p.abhaNumber &&
+                          <AbhaFetchCell patient={p} onRequest={() => setFetchTarget(p)} onFetch={() => setRequestData(p)} />
+                        }
                         {canMerge && !temp && (
                           <Button
                             size="sm"
@@ -325,6 +374,26 @@ export default function HospitalPatientsPage() {
           </tbody>
         </table>
 
+        <LinkCareContextDialog
+          patient={linkTarget}
+          open={!!linkTarget}
+          onOpenChange={(o: any) => !o && setLinkTarget(null)}
+        />
+
+        <FetchFromAbhaDialog
+          patient={fetchTarget}
+          open={!!fetchTarget}
+          onOpenChange={(o) => !o && setFetchTarget(null)}
+        />
+
+        <RequestDataDialog
+          patient={requestData}
+          open={!!requestData}
+          onOpenChange={(o) => !o && setRequestData(null)}
+
+        />
+
+
         {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-surface-container px-4 py-3">
@@ -357,5 +426,305 @@ export default function HospitalPatientsPage() {
       <RegisterInPlaceDialog patient={registerTarget} onClose={() => setRegisterTarget(null)} />
       <MergeDialog patient={mergeTarget} onClose={() => setMergeTarget(null)} />
     </div>
+
+
+  );
+
+
+}
+
+// Per-row ABHA fetch cell: reads the patient's consent status and shows the right control.
+// null → "Fetch from ABHA" (request) · REQUESTED → pill · GRANTED → "Fetch Records"
+function AbhaFetchCell({ patient, onRequest, onFetch, onView }: { patient: Patient; onRequest: () => void; onFetch?: () => void; onView?: () => void }) {
+  const { data, isLoading } = useConsentStatus(patient.id);
+  const status = data?.status ?? null;
+  // only track the data-request once consent is granted
+  const { data: fetchStatus } = useDataRequestStatus(patient.id, status === 'GRANTED');
+
+  if (isLoading) {
+    return <Loader2 className="size-3.5 animate-spin text-muted-foreground" />;
+  }
+
+  if (status === 'REQUESTED') {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-400" title="Waiting for the patient to approve in their PHR app">
+          <Clock className="size-3" />
+          Consent requested
+        </span>
+        <Button size="icon" variant="ghost" onClick={onRequest} title="Send another consent request" className="size-6 text-muted-foreground">
+          <RotateCw className="size-3.5" />
+        </Button>
+      </span>
+    );
+  }
+
+  if (status === 'GRANTED') {
+    // records already pushed by the HIP and stored locally
+    if (fetchStatus?.received) {
+      return (
+        <span className="inline-flex items-center gap-1.5">
+  
+          <Button size="sm" variant="outline" onClick={() => onFetch?.()} title="Request the latest records from ABHA again" className="bg-amber-500/15 hover:bg-amber-500/30 text-amber-700 dark:text-amber-400 border-amber-400/40">
+            <RotateCw className="size-3.5" />
+            <span className="text-xs">Pull again</span>
+          </Button>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" title="Records have been fetched from ABHA">
+            <BadgeCheck className="size-4.5" />
+          </span>
+        </span>
+      );
+    }
+    return (
+      <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-violet-500/15 hover:bg-violet-500/30 text-violet-700 dark:text-violet-300 border-violet-400/40" title="Consent granted — pull the records it covers">
+        {fetchStatus?.status === 'REQUESTED' ? <Loader2 className="size-3.5 animate-spin" /> : <BadgeCheck className="size-3.5" />}
+        <span className="text-xs">{fetchStatus?.status === 'REQUESTED' ? 'Fetching…' : 'Fetch Records'}</span>
+      </Button>
+    );
+  }
+
+  // DENIED / EXPIRED / REVOKED / REJECTED → show the status + allow re-request
+  if (status) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-1 text-xs font-medium text-red-700 dark:text-red-400" title="The consent request did not succeed — you can send a new one">
+          <Clock className="size-3" />
+          Consent {status.toLowerCase()}
+        </span>
+        <Button size="icon" variant="ghost" onClick={onRequest} title="Send another consent request" className="size-6 text-muted-foreground">
+          <RotateCw className="size-3.5" />
+        </Button>
+      </span>
+    );
+  }
+
+  return (
+    <Button size="sm" onClick={onRequest} variant="outline" className="bg-green-400/15 hover:bg-green-400/40" title="Request records from ABHA">
+      <ShieldPlus className="size-3.5" />
+      <span className="text-xs">Fetch from ABHA</span>
+    </Button>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
