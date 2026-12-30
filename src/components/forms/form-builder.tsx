@@ -31,6 +31,7 @@ import {
   Plus,
   Save,
   Send,
+  Signature,
   Undo2,
   TextCursorInput,
   Timer,
@@ -103,6 +104,7 @@ const FIELD_PALETTE: { type: FormFieldType; label: string; Icon: React.Component
   { type: 'yesno', label: 'Yes / No', Icon: ToggleLeft },
   { type: 'text_duration', label: 'Text + duration', Icon: Timer },
   { type: 'number_date', label: 'Number + date', Icon: CalendarRange },
+  { type: 'signature', label: 'Signature', Icon: Signature },
   { type: 'section', label: 'Section', Icon: Layers },
   { type: 'divider', label: 'Divider', Icon: Minus },
 ];
@@ -146,6 +148,9 @@ function defaultFieldFor(type: FormFieldType, existingKeys: Set<string>): FormFi
       return { ...base, type, defaultDurationUnit: 'days' as const };
     case 'textarea':
       return { ...base, type, rows: 3 };
+    // A signature box is there to be signed.
+    case 'signature':
+      return { ...base, type, label: 'Signature', required: true };
     default:
       return { ...base, type };
   }
@@ -642,10 +647,13 @@ function PropertyEditor({
       )}
 
       <div>
-        <Label className="text-xs font-medium">Help text</Label>
+        <Label className="text-xs font-medium">
+          {field.type === 'section' ? 'Text under the heading' : 'Help text'}
+        </Label>
         <Textarea
           className="mt-1"
-          rows={2}
+          rows={field.type === 'section' ? 8 : 2}
+          maxLength={5000}
           value={field.helpText ?? ''}
           onChange={(e) => onChange({ helpText: e.target.value || null })}
         />
@@ -831,7 +839,7 @@ function PropertyEditor({
 
       {/* Prefill from the patient the form is opened under. Layout-only types
           have nothing to prefill, so the picker is hidden for them. */}
-      {field.type !== 'section' && field.type !== 'divider' && (
+      {field.type !== 'section' && field.type !== 'divider' && field.type !== 'signature' && (
         <div>
           <Label className="text-xs font-medium">Prefill from patient</Label>
           <Select

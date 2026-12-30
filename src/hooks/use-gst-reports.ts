@@ -168,7 +168,7 @@ export const useB2bRegister = (q: GstReportQuery, on = true) =>
     period: GstPeriod;
     invoices: Array<TaxTotals & {
       billId: string; billNumber: string; invoiceNumber: string | null;
-      documentType: string | null; billDate: string; recipientGstin: string | null;
+      documentType: string | null; billDate: string; recipientGstin: string | null; recipientLegalName?: string | null;
       placeOfSupplyStateCode: string | null; isInterState: boolean; patientName: string | null;
     }>;
     totals: TaxTotals;
@@ -244,6 +244,11 @@ export const useExemptTurnover = (q: GstReportQuery, on = true) =>
     exemptTurnover: number;
     totalTurnover: number;
     exemptRatio: number;
+    /** M-19: notes against each kind of supply (negative = reduction), and the net figures Rule 42 uses. */
+    notesNetted?: { exempt: number; nilRated: number; nonGst: number; taxable: number; zeroRated: number; count: number };
+    netExemptTurnover?: number;
+    netTotalTurnover?: number;
+    netExemptRatio?: number;
     byDepartment: Array<{ department: string; exempt: number; taxable: number }>;
   }>('exempt-turnover', '/gst/reports/exempt-turnover', q, on);
 
@@ -308,7 +313,17 @@ export const useGstr3b = (q: GstReportQuery, on = true) =>
     outwardNonGst: number;
     /** 3.2 — inter-State supplies to unregistered persons, per place of supply. */
     interStateUnregistered?: Array<{ placeOfSupplyStateCode: string | null; taxableValue: number; igstAmount: number }>;
-    inputTaxCredit: { available: number; reversed: number; net: number };
+    inputTaxCredit: {
+      /** Credit before goods returned or written off (blocked credit already excluded). */
+      beforeReturns?: number;
+      /** Tax on goods returned to suppliers, written off or expired — B-6, step R of B-3. */
+      returnedOrWrittenOff?: number;
+      /** True when B-6 could not be read and nothing was taken off. */
+      returnedUnreadable?: boolean;
+      available: number; reversed: number; net: number;
+    };
+    /** Credit owed back beyond this period's credit, added to the tax payable head by head. */
+    reversalAddedToLiability?: { igst: number; cgst: number; sgst: number };
     netTaxPayable: number;
     creditCarriedForward: number;
     creditNotesExcluded: number;
@@ -328,7 +343,7 @@ export const useAdvancesReport = (q: GstReportQuery, on = true) =>
   useReport<{
     period: GstPeriod;
     rows: Array<{
-      advanceId: string; voucherNumber: string | null; date: string;
+      advanceId: string; admissionId?: string | null; voucherNumber: string | null; date: string;
       patientName: string | null; mrn: string | null; source: string;
       amount: number; gstTreatment: string | null; taxRatePercent: number;
       taxableValue: number; taxAmount: number;
@@ -341,6 +356,14 @@ export const useAdvancesReport = (q: GstReportQuery, on = true) =>
       adjustedAgainstInvoices: { count: number; amount: number };
       unclassifiedCount: number;
     };
+    /** Gap 283: each stay's register balance against its deposit ledger. Null if it could not be read. */
+    ledgerCheck?: {
+      compared: number; outsidePeriod: number; agrees: boolean;
+      differences: Array<{
+        admissionId: string; patientName: string | null; mrn: string | null;
+        registerBalance: number; ledgerBalance: number; difference: number; reason: string;
+      }>;
+    } | null;
   }>('advances', '/gst/reports/advances', q, on);
 
 // ── Group B — purchases and input tax credit ───────────────────────────────
@@ -391,6 +414,10 @@ export const useItcReversal = (q: GstReportQuery, on = true) =>
     creditAvailable: number;
     totalInputTax?: number;
     blockedCredit?: { total: number; purchases: number; fromSuppliersWithoutGstin: number };
+    /** R — credit that went back with the goods (B-6). */
+    returnedCredit?: { total: number; vendorReturns: number; writeOffs: number; unreadable: boolean };
+    /** X — reversal beyond this period's credit, owed. */
+    creditToPayBack?: number;
     reversal: { total: number; d1: number; d2: number };
     netCreditAvailable: number;
     notes: string[];
@@ -418,6 +445,8 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       taxableValue: number; gstRatePercent: number | null; taxToReverse: number;
       /** Gap 273: the purchase-tax split stored on the return. */
       cgstAmount: number; sgstAmount: number; igstAmount: number;
+      /** Why the row is not reversed, or null when it counts: the return was rejected, or no credit was taken on the purchase. */
+      notCounted?: 'rejected' | 'credit_not_taken' | null;
     }>;
     /** Gap 273: damaged / expired pharmacy stock written off, with the credit to reverse. */
     pharmacyWriteOffs?: Array<{
@@ -425,6 +454,8 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       batchNumber: string | null; quantity: number; reason: string | null;
       purchaseInvoiceNumber: string | null; taxableValue: number; gstRatePercent: number | null;
       cgstAmount: number; sgstAmount: number; igstAmount: number; taxToReverse: number;
+      /** Why the row is not reversed, or null when it counts: the return was rejected, or no credit was taken on the purchase. */
+      notCounted?: 'rejected' | 'credit_not_taken' | null;
     }>;
     /** Expired pharmacy batches still on the shelf. */
     expiredPharmacyBatches?: Array<{
@@ -432,6 +463,8 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       batchNumber: string | null; expiryDate: string | null; quantity: number;
       purchaseInvoiceNumber: string | null; taxableValue: number; gstRatePercent: number | null;
       cgstAmount: number; sgstAmount: number; igstAmount: number; taxToReverse: number;
+      /** Why the row is not reversed, or null when it counts: the return was rejected, or no credit was taken on the purchase. */
+      notCounted?: 'rejected' | 'credit_not_taken' | null;
     }>;
     expiryWriteOffs: Array<{
       transactionId: string; date: string; itemName: string; supplierName: string | null;
@@ -446,6 +479,9 @@ export const usePurchaseReturns = (q: GstReportQuery, on = true) =>
       pharmacyWriteOffCgst?: number; pharmacyWriteOffSgst?: number; pharmacyWriteOffIgst?: number;
       /** Returns + pharmacy write-offs + expired pharmacy stock (gap 273). */
       totalTaxToReverse?: number;
+      totalCgstToReverse?: number; totalSgstToReverse?: number; totalIgstToReverse?: number;
+      /** Listed but not reversed: rejected returns, and goods bought on blocked credit. */
+      returnsNotCounted?: number; writeOffsNotCounted?: number;
     };
     notes: string[];
   }>('purchase-returns', '/gst/reports/purchase-returns', q, on);
@@ -503,7 +539,7 @@ export interface FiledPeriodEvent {
 }
 
 /** Roles that may reopen or correct a filed period — mirrors the backend (gap 281). */
-export const GST_AMENDMENT_ROLES = ['super_admin', 'admin', 'billing_admin'] as const;
+export const GST_AMENDMENT_ROLES = ['super_admin', 'admin', 'hospital_manager', 'billing_admin'] as const;
 export const canAmendFiledPeriod = (roles: readonly string[] | null | undefined) =>
   (roles ?? []).some((r) => (GST_AMENDMENT_ROLES as readonly string[]).includes(r));
 
@@ -867,6 +903,18 @@ export interface Gstr9TableRow {
   source: string;
 }
 
+/** An old invoice or credit note line whose CGST and SGST are one paisa apart. */
+export interface Gstr9RoundingLine {
+  ref: string;
+  documentNumber: string | null;
+  date: string;
+  description: string;
+  cgstAmount: number;
+  sgstAmount: number;
+  cgstAdded: number;
+  sgstAdded: number;
+}
+
 /**
  * GSTR-9 — the annual return, folded from the same monthly reports so it cannot
  * disagree with the twelve returns it summarises.
@@ -893,11 +941,14 @@ export const useGstr9 = (financialYear: string | undefined, on = true) =>
       label: string;
       annual: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
       sumOfMonths: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
+      /** Paisas the return added to old lines so CGST equals SGST. */
+      roundingAdded?: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
       difference: Record<'taxableValue' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', number>;
       agrees: boolean;
       months: Array<{ month: string; taxableValue: number; cgstAmount: number; sgstAmount: number; igstAmount: number; taxAmount: number }>;
       filed: { months: number; taxableValue?: number; cgstAmount?: number; sgstAmount?: number; igstAmount?: number };
       cgstSgstGap: number;
+      roundingLines?: Gstr9RoundingLine[];
     };
     rateWise: RateSummaryRow[];
     reconciliation: {

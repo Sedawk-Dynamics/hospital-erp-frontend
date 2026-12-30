@@ -24,8 +24,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useQuery } from '@tanstack/react-query';
+import { Link2 } from 'lucide-react';
 import { apiGet, apiClient } from '@/lib/api';
-import type { UserListItem, RoleOption } from '@/hooks/use-users';
+import { useLinkedAccount, type UserListItem, type RoleOption } from '@/hooks/use-users';
+import { useDebounce } from '@/hooks/use-debounce';
 import { formatRoleName, staffRoles } from '@/lib/utils';
 import { DOCTOR_SPECIALTIES, specialtyLabel } from '@/lib/constants/specialities/doctor-specialties';
 
@@ -103,7 +105,12 @@ interface UserFormDialogProps {
   roles: RoleOption[];
   isSubmitting: boolean;
   onSubmit: (data: UserFormData) => void;
+  /** Check whether the email already works in another hospital of the same
+   *  owner (gap #002). Only the hospital's own Users page sets this. */
+  linkAccounts?: boolean;
 }
+
+const isEmail = (value: string) => z.string().email().safeParse(value).success;
 
 // ============================================================
 // Component
@@ -116,6 +123,7 @@ export function UserFormDialog({
   roles,
   isSubmitting,
   onSubmit,
+  linkAccounts = false,
 }: UserFormDialogProps) {
   const isEditMode = !!user;
 
@@ -180,6 +188,17 @@ export function UserFormDialog({
     enabled: open && isDoctorSelected,
   });
 
+  // Same person, another hospital (gap #002). If this email already works in
+  // another hospital of the same owner, the new account keeps the password
+  // used there: one sign-in, a card for each hospital, and each hospital still
+  // sees only its own data.
+  const typedEmail = (watch('email') ?? '').trim();
+  const lookupEmail = useDebounce(typedEmail, 400);
+  const lookupOn = open && !isEditMode && linkAccounts && isEmail(lookupEmail);
+  const linked = useLinkedAccount(lookupEmail, lookupOn);
+  const linkedHospitals = lookupOn && lookupEmail === typedEmail ? linked.data?.hospitals ?? [] : [];
+  const isLinked = linkedHospitals.length > 0;
+
   const departmentId = watch('departmentId');
   const specialty = watch('specialty');
 
@@ -232,7 +251,8 @@ export function UserFormDialog({
   }, [open, user, reset]);
 
   const handleFormSubmit = (data: UserFormData) => {
-    if (!isEditMode && (!data.password || data.password.length < 8)) {
+    if (!isEditMode && !isLinked && (!data.password || data.password.length < 8)) {
+      setError('password', { message: 'Password must be at least 8 characters' });
       return;
     }
     // Issuing council + license expiry are mandatory for doctors only.
@@ -248,7 +268,10 @@ export function UserFormDialog({
       }
       if (hasError) return;
     }
-    onSubmit(data);
+    // A linked account keeps the password the person already uses. Never send
+    // one typed before the check came back: a different password would leave
+    // the two accounts unlinked.
+    onSubmit(isLinked ? { ...data, password: '' } : data);
   };
 
   const toggleRole = (roleId: string) => {
@@ -313,8 +336,9 @@ export function UserFormDialog({
                 <Input id="phone" {...register('phone')} />
               </div>
 
-              {/* Password - only in create mode */}
-              {!isEditMode && (
+              {/* Password - only in create mode, and not for a linked account
+                  (they keep the password they already use). */}
+              {!isEditMode && !isLinked && (
                 <div className="space-y-1.5 col-span-2">
                   <Label htmlFor="password">Password</Label>
                   <Input
@@ -330,6 +354,23 @@ export function UserFormDialog({
               )}
             </div>
           </div>
+
+          {/* Shown when the typed email already works in another hospital of the
+              same owner — email/phone/password live in the grid above. */}
+          {isLinked && (
+            <div
+              role="status"
+              className="flex gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-on-surface-variant"
+            >
+              <Link2 className="h-4 w-4 shrink-0 text-primary" />
+              <p>
+                This person already works in{' '}
+                <span className="font-semibold text-on-surface">{linkedHospitals.join(', ')}</span>. They will sign
+                in with the password they use there and pick which hospital to open. Each hospital sees only its
+                own patients and records.
+              </p>
+            </div>
+          )}
 
           {/* Roles */}
           <div className="space-y-2 rounded-md border p-4">
@@ -435,7 +476,7 @@ export function UserFormDialog({
                     />
                   </div>
                 ))}
-                
+
 
                 <div className="space-y-1.5">
                   <Label htmlFor="issuingCouncil">Issuing Council</Label>
@@ -461,23 +502,23 @@ export function UserFormDialog({
               {/* Digital Signature — toggle between draw and upload (UI only) */}
               <div className="space-y-2">
                 <Label>Digital Signature</Label>
-                  <Input
-                    id="signatureUpload"
-                    type="file"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) {
-                        setSignaturePreview(null);
-                        setValue('signatureUrl',e.target.files?.[0]);
-                        return;
-                      }
-                      // Show a local preview immediately.
-                      setSignaturePreview(URL.createObjectURL(file));
-                      setValue('signatureUrl',e.target.files?.[0]);
-                    }}
-                    accept="image/png,image/jpeg"
-                    className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
-                  />
+                <Input
+                  id="signatureUpload"
+                  type="file"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) {
+                      setSignaturePreview(null);
+                      setValue('signatureUrl', e.target.files?.[0]);
+                      return;
+                    }
+                    // Show a local preview immediately.
+                    setSignaturePreview(URL.createObjectURL(file));
+                    setValue('signatureUrl', e.target.files?.[0]);
+                  }}
+                  accept="image/png,image/jpeg"
+                  className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted/80"
+                />
               </div>
               {signaturePreview && <img src={signaturePreview} className="h-24 rounded-md border bg-white" />}
             </div>
@@ -510,6 +551,94 @@ export function UserFormDialog({
     </Dialog>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

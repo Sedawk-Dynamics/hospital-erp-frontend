@@ -20,6 +20,7 @@ import {
   useDoctorProfileWithSchedules,
   useUpdateDoctorSchedule,
   useUpdateDoctorProfile,
+  useOtherHospitalTimings,
   type DoctorScheduleEntry,
 } from '@/hooks/use-doctor-schedule';
 import {
@@ -106,6 +107,15 @@ function toApi(entries: ShiftEntry[]): DoctorScheduleEntry[] {
   }));
 }
 
+type Busy = { hospital: string; startTime: string; endTime: string };
+
+/** The doctor's busy time at another hospital that this shift overlaps, if
+ *  any. "HH:MM" strings compare in time order; shifts that only touch are fine. */
+function clashFor(shift: ShiftEntry, busy: Busy[] | undefined): Busy | undefined {
+  if (!shift.isActive) return undefined;
+  return busy?.find((b) => shift.startTime < b.endTime && b.startTime < shift.endTime);
+}
+
 function addDays(d: Date, n: number): Date {
   const r = new Date(d);
   r.setDate(r.getDate() + n);
@@ -147,6 +157,26 @@ export function DoctorScheduleManager({
   const updateMutation = useUpdateDoctorSchedule(doctorId);
   const updateProfileMutation = useUpdateDoctorProfile(doctorId);
   const deleteOverrideMutation = useDeleteScheduleOverride();
+  const { data: elsewhere } = useOtherHospitalTimings(doctorId);
+
+  // One doctor, two hospitals (gap #002): when the doctor works at another
+  // hospital, show when they are busy there beside each day, and mark a shift
+  // that overlaps it. The server decides what may be saved: no new clashing
+  // time, while a clash saved before that rule may be kept or shrunk until
+  // someone untangles it. Its refusal is shown as the save error.
+  const busyByDow = useMemo(() => {
+    const map: Record<number, Busy[]> = {};
+    for (const h of elsewhere?.hospitals ?? []) {
+      for (const w of h.weekly) {
+        (map[w.dayOfWeek] ??= []).push({
+          hospital: h.hospital ?? 'another hospital',
+          startTime: w.startTime,
+          endTime: w.endTime,
+        });
+      }
+    }
+    return map;
+  }, [elsewhere]);
 
   const [shifts, setShifts] = useState<ShiftEntry[]>([]);
   const [consultationFee, setConsultationFee] = useState<string>('');
@@ -281,8 +311,19 @@ export function DoctorScheduleManager({
     try {
       const newFee = consultationFee ? Number(consultationFee) : 0;
       const currentFee = profile?.consultationFee ?? 0;
-      if (newFee !== currentFee) {
+      const feeChanged = newFee !== currentFee;
+      if (feeChanged) {
         await updateProfileMutation.mutateAsync({ consultationFee: newFee });
+      }
+      // A weekly pattern needs at least one shift: the server refuses an empty
+      // one. A new doctor starts with every day off, so saving the fee before
+      // adding a shift used to fail with the server's validation error. Save
+      // the fee on its own and say what is missing.
+      if (activeShifts.length === 0) {
+        toast.error(
+          `${feeChanged ? 'Fee saved. ' : ''}Add at least one shift to set timings: on a day, click Morning, Afternoon, Evening or Custom, then save.`,
+        );
+        return;
       }
       await updateMutation.mutateAsync(toApi(activeShifts));
       setDirty(false);
@@ -422,6 +463,7 @@ export function DoctorScheduleManager({
           const dayDate = weekDatesByDow[day.value];
           const override = overrideByDow[day.value];
           const hasOverride = !!override;
+          const busy = busyByDow[day.value];
 
           return (
             <div
@@ -548,6 +590,21 @@ export function DoctorScheduleManager({
                 )}
               </div>
 
+              {/* When the doctor is busy at their other hospital(s) this day */}
+              {busy?.length ? (
+                <p className="px-4 pt-2.5 text-[11px] text-amber-700 dark:text-amber-400">
+                  Busy at{' '}
+                  {Object.entries(
+                    busy.reduce<Record<string, string[]>>((acc, b) => {
+                      (acc[b.hospital] ??= []).push(`${b.startTime}–${b.endTime}`);
+                      return acc;
+                    }, {}),
+                  )
+                    .map(([hospital, times]) => `${hospital}: ${times.join(', ')}`)
+                    .join('; ')}
+                </p>
+              ) : null}
+
               {/* Shift rows */}
               {hasOverride ? (
                 /* ── Override preview (read-only in this view) ── */
@@ -595,7 +652,9 @@ export function DoctorScheduleManager({
                 </div>
               ) : (
                 <div className="divide-y divide-dashed">
-                  {dayShifts.map((shift) => (
+                  {dayShifts.map((shift) => {
+                    const clash = clashFor(shift, busy);
+                    return (
                     <div
                       key={shift._key}
                       className={cn(
@@ -685,8 +744,15 @@ export function DoctorScheduleManager({
                           <Trash2 className="h-4 w-4" />
                         </button>
                       )}
+
+                      {clash && (
+                        <p role="alert" className="basis-full text-[11px] font-medium text-red-600">
+                          Clashes with {clash.hospital} ({clash.startTime}–{clash.endTime}). Choose a time when the doctor is free there.
+                        </p>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -40,6 +40,9 @@ const ledger = [
   { id: 'l1', date: '2026-08-20T06:00:00.000Z', movementType: 'received', drugName: 'Paracetamol 500', batchNumber: 'PCM-114', quantity: 100, patient: null, patientMrn: null, reason: null },
   { id: 'l2', date: '2026-08-21T06:00:00.000Z', movementType: 'adjusted', drugName: 'Paracetamol 500', batchNumber: 'PCM-114', quantity: -3, patient: null, patientMrn: null, reason: 'breakage (100 → 97)' },
   { id: 'l3', date: '2026-08-22T06:00:00.000Z', movementType: 'adjusted', drugName: 'Paracetamol 500', batchNumber: 'PCM-114', quantity: 5, patient: null, patientMrn: null, reason: 'found in the cupboard (97 → 102)' },
+  // ADMIN-349: a received transfer and a dispensed bill name their documents.
+  { id: 'l4', date: '2026-11-13T06:00:00.000Z', movementType: 'received', drugName: 'R2 Tablet', batchNumber: 'R2-B1', quantity: 4, patient: null, patientMrn: null, reason: 'Stock transfer ST-20261113-0001', documentNumber: 'ST-20261113-0001' },
+  { id: 'l5', date: '2026-11-13T07:00:00.000Z', movementType: 'dispensed', drugName: 'R2 Tablet', batchNumber: 'R2-B1', quantity: 1, patient: 'Asha K', patientMrn: 'MRN-1', reason: null, documentNumber: 'PH-20261113-0001' },
 ];
 
 vi.mock('@/hooks/use-pharmacy', async (importOriginal) => ({
@@ -104,5 +107,15 @@ describe('the ward ledger', () => {
     show(<WardLedgerPanel wardId="w1" />);
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.queryByText('+100')).not.toBeInTheDocument();
+  });
+
+  // ADMIN-349: a received row showed no transfer number and no patient.
+  it('names the transfer or bill behind each row, and says when stock came straight from the pharmacy', () => {
+    show(<WardLedgerPanel wardId="w1" />);
+    expect(screen.getByRole('columnheader', { name: 'Document' })).toBeInTheDocument();
+    expect(screen.getByText('ST-20261113-0001')).toBeInTheDocument();
+    expect(screen.getByText('PH-20261113-0001')).toBeInTheDocument();
+    // l1: received with no transfer behind it.
+    expect(screen.getByText('Issued from pharmacy')).toBeInTheDocument();
   });
 });

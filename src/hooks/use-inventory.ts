@@ -79,6 +79,10 @@ export interface StockTransaction {
   supplierId: string | null;
   referenceType: string | null;
   referenceId: string | null;
+  /** ADMIN-349: the bill (PH-…), transfer, return or indent number behind the row. */
+  documentNumber?: string | null;
+  /** ADMIN-349: rebuilt from its document because it predates the movement log. */
+  reconstructed?: boolean;
   unitCost: number | string | null;
   totalCost: number | string | null;
   departmentId: string | null;

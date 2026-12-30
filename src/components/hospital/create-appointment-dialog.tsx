@@ -12,13 +12,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { usePatientVisitStatus } from '@/hooks/use-registration-fee';
 
 import {
-  Dialog,
-  DialogContent,
   DialogHeader,
   DialogTitle,
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { PanelShell, PanelShellContent, PANEL_WIDTH, type PanelPresentation } from '@/components/shared/panel-shell';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -75,6 +75,12 @@ const PRIORITY_LABELS: Record<string, string> = {
 interface CreateAppointmentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Book for this patient — the front desk workspace has already found them. */
+  initialPatient?: Pick<Patient, 'id' | 'firstName' | 'lastName' | 'mrn'> | null;
+  /** 'sheet' opens from the right, keeping the workspace's patient header in view. */
+  presentation?: PanelPresentation;
+  /** The appointment was created, for this patient. */
+  onBooked?: (patient: Pick<Patient, 'id' | 'firstName' | 'lastName' | 'mrn'>) => void;
 }
 
 // ============================================================
@@ -84,6 +90,9 @@ interface CreateAppointmentDialogProps {
 export function CreateAppointmentDialog({
   open,
   onOpenChange,
+  initialPatient = null,
+  presentation = 'dialog',
+  onBooked,
 }: CreateAppointmentDialogProps) {
   const queryClient = useQueryClient();
 
@@ -142,6 +151,18 @@ export function CreateAppointmentDialog({
       setShowPatientDropdown(false);
     }
   }, [open, reset]);
+
+  // Opened for a patient the desk has already found: fill them in.
+  useEffect(() => {
+    if (!open || !initialPatient) return;
+    setSelectedPatient(initialPatient as Patient);
+    setValue('patientId', initialPatient.id, { shouldValidate: false });
+    setPatientQuery(
+      `${[initialPatient.firstName, initialPatient.lastName].filter(Boolean).join(' ')}${initialPatient.mrn ? ` (${initialPatient.mrn})` : ''}`,
+    );
+    setShowPatientDropdown(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPatient?.id]);
 
   // Clear selected slot when doctor or date changes
   useEffect(() => {
@@ -222,11 +243,14 @@ export function CreateAppointmentDialog({
         chargeRegistrationFee: chargeRegistration ?? undefined,
       });
 
-      // Invalidate appointment queries
+      // Invalidate appointment queries — the front desk queue and header too,
+      // which used to keep showing the list from before the booking.
       queryClient.invalidateQueries({ queryKey: ['hospital', 'op-appointments'] });
       queryClient.invalidateQueries({ queryKey: ['hospital', 'appointment-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['front-desk'] });
 
       toast.success('Appointment created successfully');
+      if (selectedPatient) onBooked?.(selectedPatient);
       onOpenChange(false);
     } catch (error: unknown) {
       const message =
@@ -236,7 +260,7 @@ export function CreateAppointmentDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <PanelShell presentation={presentation} open={open} onOpenChange={onOpenChange}>
       {/*
         Full-height two-pane layout. The dialog itself no longer scrolls —
         the details pane and the calendar pane each scroll independently, so
@@ -244,7 +268,11 @@ export function CreateAppointmentDialog({
         single-scroll box made the calendar feel cramped and pushed the
         Create button below the fold.
       */}
-      <DialogContent className="flex h-[94vh] w-[96vw] max-w-[88rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-[88rem]">
+      <PanelShellContent
+        presentation={presentation}
+        className="flex h-[94vh] w-[96vw] max-w-[88rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-[88rem]"
+        sheetClassName={cn(PANEL_WIDTH.xl, 'gap-0 overflow-hidden p-0')}
+      >
         <DialogHeader className="shrink-0 border-b px-6 py-4 pr-14">
           <DialogTitle className="font-headline text-lg font-bold">New Appointment</DialogTitle>
           <DialogDescription>
@@ -551,8 +579,8 @@ export function CreateAppointmentDialog({
             </div>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </PanelShellContent>
+    </PanelShell>
   );
 }
 

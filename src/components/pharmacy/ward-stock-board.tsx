@@ -327,6 +327,8 @@ export function WardLedgerPanel({ wardId }: { wardId: string }) {
                     <TableHead>Type</TableHead>
                     <TableHead>Drug / Batch</TableHead>
                     <TableHead className="text-right">Qty</TableHead>
+                    {/* ADMIN-349: the transfer (ST-…) or bill behind the movement. */}
+                    <TableHead>Document</TableHead>
                     <TableHead>Patient</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -359,6 +361,16 @@ export function WardLedgerPanel({ wardId }: { wardId: string }) {
                             sign. The other three read their direction off the
                             movement type and would look odd with a plus. */}
                         {l.movementType === 'adjusted' && l.quantity > 0 ? `+${l.quantity}` : l.quantity}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {l.documentNumber ? (
+                          <span className="font-mono">{l.documentNumber}</span>
+                        ) : l.movementType === 'received' ? (
+                          // A direct issue from the central pharmacy has no transfer number.
+                          <span className="text-muted-foreground">Issued from pharmacy</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-sm">{l.patient ?? '—'}{l.patientMrn ? ` (${l.patientMrn})` : ''}</TableCell>
                     </TableRow>

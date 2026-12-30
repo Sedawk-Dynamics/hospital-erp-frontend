@@ -130,8 +130,7 @@ export function useMarkAllNotificationsRead() {
  *  1. Some references are written for BOTH sides of a conversation, so the
  *     destination depends on who is reading. `ot_response` goes to the OT desk
  *     when a doctor answers a proposal AND to the doctor when the desk cancels
- *     a surgery — and a doctor cannot even open the OT desk's board, since
- *     `doctor` is their only module.
+ *     a surgery — and doctors work from their own OT pages, not the OT module.
  *  2. Some go to the PATIENT, not to staff. A discharge summary or a refund
  *     notification belongs on the portal, not on a hospital screen the patient
  *     has no access to.
@@ -175,7 +174,28 @@ export function notificationLink(n: AppNotification, roles?: string[]): string |
     // Both directions: the doctor answered a proposal (read by the desk), or
     // the desk cancelled a surgery (read by the doctor).
     case 'ot_response':
+    // The patient agreed to or refused the surgery.
+    case 'ot_consent_decision':
       return isDoctor ? '/doctor/ot-list' : '/ot';
+    // The reader is the anaesthetist on this surgery and must check the patient.
+    case 'ot_anaesthesia_assigned':
+      return ref ? `/doctor/anaesthesia/${ref}` : '/doctor/anaesthesia';
+    // The reader is the surgeon: the anaesthetist submitted their report.
+    case 'ot_anaesthesia_report':
+      return ref ? `/doctor/anaesthesia-report/${ref}` : '/doctor/ot-list';
+    // A surgery was booked: the patient signs its consent form.
+    case 'ot_consent_request':
+      return '/patient-portal/admissions';
+    // A doctor answered a proposed slot: goes to whoever proposed it, which may
+    // be another doctor. The case is on the schedule, not their own OT List.
+    case 'ot_proposal_answer':
+    // An emergency took this doctor's slot: they pick a new time on the schedule.
+    case 'ot_slot_taken':
+      return isDoctor ? '/doctor/ot-schedule' : '/ot';
+
+    // A surgery was completed: its cost is added on that stay's ledger.
+    case 'ot_cost_pending':
+      return ref ? `/hospital/ip/${ref}?tab=ledger` : '/hospital/billing?tab=ip';
 
     // ── Discharge ──────────────────────────────────────────────────────
     // The counter has to clear the bill before the patient can leave; land on

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, Receipt, RefreshCw, IndianRupee, Clock, CheckCircle, AlertCircle } from 'lucide-react';
+import Link from 'next/link';
+import { Search, Receipt, RefreshCw, IndianRupee, Clock, CheckCircle, AlertCircle, TrendingUp, Building2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -59,10 +60,22 @@ function LabBillingPageInner() {
     <div className="space-y-4 animate-fade-in-up">
       <div className="flex items-center justify-between">
         <h1 className="font-headline text-xl font-bold">Lab Billing</h1>
-        <Button variant="outline" size="sm" onClick={() => refetch()}>
-          <RefreshCw className="mr-1.5 h-4 w-4" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* Item 054: the period view of these figures, and what is owed to
+              the outside labs tests were sent to. */}
+          <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/laboratory/reports/revenue" />}>
+            <TrendingUp className="mr-1.5 h-4 w-4" />
+            Revenue report
+          </Button>
+          <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/laboratory/partners?tab=statement" />}>
+            <Building2 className="mr-1.5 h-4 w-4" />
+            Partner lab statement
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <RefreshCw className="mr-1.5 h-4 w-4" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Summary Cards */}

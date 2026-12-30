@@ -5,7 +5,12 @@
 // table primitives in one file. No behaviour changed in the move.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import Link from 'next/link';
+import { Search, Send } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { OutsourceDialog } from '@/components/laboratory/partners/outsource-dialog';
+import { apiErrorMessage, useOutsourceLabOrder } from '@/hooks/use-lab-partners';
 import { Input } from '@/components/ui/input';
 import { useDebounce } from '@/hooks/use-debounce';
 import {
@@ -15,7 +20,7 @@ import {
 import { useUsersList } from '@/hooks/use-users';
 import { cn } from '@/lib/utils';
 import { AcceptOrderDialog } from '@/components/laboratory/home/accept-order-dialog';
-import { EmptyRow, LoadingRow, PaginationBar, StatusBadge, Th } from '@/components/laboratory/home/lab-table-bits';
+import { LoadingRow, PaginationBar, StatusBadge, Th } from '@/components/laboratory/home/lab-table-bits';
 import { OrderTable } from '@/components/laboratory/home/order-table';
 
 
@@ -101,9 +106,27 @@ export function OutsourceTab() {
   const [page, setPage] = useState(1);
   const { data, isLoading } = useLabOrders({ outsourced: true, page, limit: 20 });
   const orders = data?.data ?? [];
+  // Item 054: send, move, link and bring back in-house.
+  const [dialog, setDialog] = useState<{ order: LabOrder | null } | null>(null);
+  const outsource = useOutsourceLabOrder();
+  const bringBack = (o: LabOrder) =>
+    outsource.mutate({ orderId: o.id, partnerLabId: null }, {
+      onSuccess: () => toast.success('Order is back in-house'),
+      onError: (e) => toast.error(apiErrorMessage(e)),
+    });
+  const closed = (o: LabOrder) => o.status === 'completed' || o.status === 'cancelled';
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Orders sent to outside labs. Prices and the monthly settlement live under{' '}
+          <Link href="/laboratory/partners" className="underline">Partner labs</Link>.
+        </p>
+        <Button size="sm" onClick={() => setDialog({ order: null })}>
+          <Send className="mr-1.5 h-4 w-4" /> Send an order to a partner lab
+        </Button>
+      </div>
       <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary overflow-hidden">
         <table className="w-full text-sm">
           <thead>
@@ -113,25 +136,55 @@ export function OutsourceTab() {
               <Th>Third-Party Lab</Th>
               <Th>Tests</Th>
               <Th>Status</Th>
+              <Th>Actions</Th>
             </tr>
           </thead>
           <tbody>
-            {isLoading ? <LoadingRow span={5} /> : orders.length === 0 ? (
-              <EmptyRow span={5} message="No outsourced orders." />
+            {isLoading ? <LoadingRow span={6} /> : orders.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <p className="font-medium text-on-surface">No orders have been sent to a partner lab.</p>
+                  <p className="mt-1">When a test is run outside, send its order here so the partner’s agreed price goes on their monthly statement.</p>
+                  <Button size="sm" className="mt-3" onClick={() => setDialog({ order: null })}>Send an order to a partner lab</Button>
+                </td>
+              </tr>
             ) : (
               orders.map((o) => (
                 <tr key={o.id} className="hover:bg-surface-container-low">
-                  <td className="px-4 py-3 font-medium">{o.id.slice(0, 8)}</td>
+                  <td className="px-4 py-3 font-medium">{o.orderNumber ?? o.id.slice(0, 8)}</td>
                   <td className="px-4 py-3">{o.patient.firstName} {o.patient.lastName}</td>
-                  <td className="px-4 py-3">{o.thirdPartyLabName ?? '-'}</td>
+                  <td className="px-4 py-3">
+                    {o.thirdPartyLabName ?? '-'}
+                    {!o.partnerLabId && (
+                      <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800"
+                        title="Typed by hand before partner labs existed, so it is not on any statement">
+                        not linked
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">{o.labOrderItems?.length ?? 0}</td>
                   <td className="px-4 py-3"><StatusBadge status={o.status} reportStatus={o.labReport?.status} /></td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {closed(o) ? (
+                      <span className="text-xs text-muted-foreground">Order closed</span>
+                    ) : (
+                      <>
+                        <Button size="sm" variant="ghost" onClick={() => setDialog({ order: o })}>
+                          {o.partnerLabId ? 'Change partner' : 'Link to partner'}
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={outsource.isPending} onClick={() => bringBack(o)}>
+                          Bring in-house
+                        </Button>
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+      <OutsourceDialog open={!!dialog} order={dialog?.order ?? null} onClose={() => setDialog(null)} />
       {(data?.meta?.totalPages ?? 1) > 1 && (
         <PaginationBar page={page} totalPages={data?.meta?.totalPages ?? 1} onPage={setPage} />
       )}

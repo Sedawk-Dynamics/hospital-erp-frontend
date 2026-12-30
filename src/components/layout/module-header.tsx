@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, HelpCircle, LogOut, Settings, ArrowLeftRight, User, CreditCard, ArrowLeft } from 'lucide-react';
+import { Menu, HelpCircle, LogOut, Settings, ArrowLeftRight, User, CreditCard, ArrowLeft, BarChart3, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { GlobalSearch } from '@/components/layout/global-search';
@@ -158,6 +158,18 @@ export function ModuleHeader() {
                 <ArrowLeftRight className="mr-2 h-4 w-4" />
                 <span>Switch Hospital</span>
               </DropdownMenuItem>
+              {isAdmin() && (
+                <DropdownMenuItem onClick={() => router.push('/combined-kpis')}>
+                  <BarChart3 className="mr-2 h-4 w-4" />
+                  <span>Combined KPIs</span>
+                </DropdownMenuItem>
+              )}
+              {isAdmin() && (
+                <DropdownMenuItem onClick={() => router.push('/copy-masters')}>
+                  <Copy className="mr-2 h-4 w-4" />
+                  <span>Copy Masters</span>
+                </DropdownMenuItem>
+              )}
               {settingsPath && (
                 <DropdownMenuItem onClick={() => router.push(settingsPath)}>
                   <Settings className="mr-2 h-4 w-4" />

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
@@ -870,6 +871,8 @@ interface PendingOrderRow {
   orderedAt: string;
   status: string;
   patient: { id: string; firstName: string; lastName: string | null; mrn: string } | null;
+  /** Surgeries only: the stay whose ledger its cost is added on. */
+  admissionId?: string | null;
 }
 
 const SOURCE_LABEL: Record<string, string> = { lab: 'Lab', imaging: 'Imaging', ot: 'Surgery' };
@@ -950,19 +953,30 @@ function OrderListPanel({
                 </td>
                 <td className="px-3 py-2 font-label text-xs text-on-surface-variant">{r.orderedAt}</td>
                 <td className="px-3 py-2 text-right">
-                  <Button
-                    size="sm"
-                    className="text-xs"
-                    disabled={!r.patient}
-                    onClick={() => r.patient && onPickPatient({
-                      id: r.patient.id,
-                      firstName: r.patient.firstName,
-                      lastName: r.patient.lastName ?? '',
-                      mrn: r.patient.mrn ?? null,
-                    })}
-                  >
-                    Bill Patient
-                  </Button>
+                  {r.source === 'ot' && r.admissionId ? (
+                    <Button
+                      size="sm"
+                      className="text-xs"
+                      nativeButton={false}
+                      render={<Link href={`/hospital/ip/${r.admissionId}?tab=ledger`} />}
+                    >
+                      Add surgery cost
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      className="text-xs"
+                      disabled={!r.patient}
+                      onClick={() => r.patient && onPickPatient({
+                        id: r.patient.id,
+                        firstName: r.patient.firstName,
+                        lastName: r.patient.lastName ?? '',
+                        mrn: r.patient.mrn ?? null,
+                      })}
+                    >
+                      Bill Patient
+                    </Button>
+                  )}
                 </td>
               </tr>
             ))}

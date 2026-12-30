@@ -75,8 +75,11 @@ export function useSpeechRecognition(
   // without needing the effect to re-instantiate the recognition object.
   const onFinalRef = useRef(onFinal);
   const onInterimRef = useRef(onInterim);
-  onFinalRef.current = onFinal;
-  onInterimRef.current = onInterim;
+  // Keep refs current without writing them during render (react-hooks/refs).
+  useEffect(() => {
+    onFinalRef.current = onFinal;
+    onInterimRef.current = onInterim;
+  });
 
   useEffect(() => {
     const Ctor = getSpeechRecognition();

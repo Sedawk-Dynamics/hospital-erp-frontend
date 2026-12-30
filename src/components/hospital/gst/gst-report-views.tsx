@@ -427,6 +427,13 @@ export function HsnSummaryView({ q }: { q: Q }) {
 
 // ── A-4 / A-5 ──────────────────────────────────────────────────────────────
 
+/** "33 – Tamil Nadu": a bare code next to a GSTIN from another state reads as a mistake (gap 265). */
+const placeOfSupplyLabel = (code: string | null | undefined) =>
+  code ? [code, gstStateName(code)].filter(Boolean).join(' – ') : '';
+
+const taxTypeLabel = (r: { isInterState: boolean; taxAmount: number }) =>
+  Number(r.taxAmount) === 0 ? 'No tax' : r.isInterState ? 'IGST' : 'CGST + SGST';
+
 export function B2bRegisterView({ q }: { q: Q }) {
   const { data, isLoading } = R.useB2bRegister(q);
   // Gap 282: the B2B lines (the same register query the server folds), read
@@ -439,8 +446,10 @@ export function B2bRegisterView({ q }: { q: Q }) {
     { key: 'date', label: 'Date', cell: (r) => formatDate(r.billDate), csv: (r) => formatDate(r.billDate) },
     { key: 'inv', label: 'Invoice No.', cell: (r) => r.invoiceNumber ?? r.billNumber, csv: (r) => r.invoiceNumber ?? r.billNumber },
     { key: 'gstin', label: 'Recipient GSTIN', cell: (r) => r.recipientGstin ?? '—', csv: (r) => r.recipientGstin ?? '' },
+    { key: 'buyer', label: 'Buyer', cell: (r) => r.recipientLegalName ?? '—', csv: (r) => r.recipientLegalName ?? '' },
     { key: 'name', label: 'Patient', cell: (r) => r.patientName ?? '—', csv: (r) => r.patientName ?? '' },
-    { key: 'pos', label: 'POS', cell: (r) => r.placeOfSupplyStateCode ?? '—', csv: (r) => r.placeOfSupplyStateCode ?? '' },
+    { key: 'pos', label: 'Place of supply', cell: (r) => placeOfSupplyLabel(r.placeOfSupplyStateCode) || '—', csv: (r) => placeOfSupplyLabel(r.placeOfSupplyStateCode) },
+    { key: 'taxType', label: 'Tax type', cell: (r) => taxTypeLabel(r), csv: (r) => taxTypeLabel(r) },
     { key: 'taxable', label: 'Value (before tax)', align: 'right', cell: (r) => plain(r.taxableValue), csv: (r) => r.taxableValue },
     { key: 'tax', label: 'Tax', align: 'right', cell: (r) => plain(r.taxAmount), csv: (r) => r.taxAmount },
     { key: 'total', label: 'Invoice value', align: 'right', cell: (r) => plain(r.totalAmount), csv: (r) => r.totalAmount },
@@ -473,6 +482,11 @@ export function B2bRegisterView({ q }: { q: Q }) {
           onExcel={() => exportXlsx('gst-b2b-register', cols, rows, q)} onPdf={() => exportPdf('gst-b2b-register', cols, rows, q)} disabled={!rows.length} />
       </div>
       <ReportTable columns={cols} rows={rows} empty="No supplies to a GST-registered recipient in this period." />
+      <p className="text-xs text-muted-foreground">
+        Place of supply is where the treatment is given or the goods are handed over, not the buyer&apos;s state. A buyer
+        registered in another state is still charged CGST + SGST. If goods are sent to another state, choose &quot;Goods
+        shipped to another place&quot; on the draft hospital bill; that bill is charged IGST.
+      </p>
     </div>
   );
 }
@@ -685,9 +699,11 @@ export function ExemptTurnoverView({ q }: { q: Q }) {
       {/* Gap 282: 'Exempt ratio' is the ratio of the two figures beside it, so it has no drill of its own. */}
       <StatStrip
         stats={d.wire([
-          { label: 'Exempt turnover', value: money(data?.exemptTurnover) },
-          { label: 'Total turnover', value: money(data?.totalTurnover) },
-          { label: 'Exempt ratio', value: pct(data?.exemptRatio), hint: 'Rule 42 E ÷ F' },
+          // M-19: net of credit notes — the same figure as GSTR-1 Table 8 and
+          // GSTR-3B 3.1(c), and the E that B-3 uses.
+          { label: 'Exempt turnover', value: money(data?.netExemptTurnover ?? data?.exemptTurnover), hint: 'net of credit notes' },
+          { label: 'Total turnover', value: money(data?.netTotalTurnover ?? data?.totalTurnover), hint: 'net of credit notes' },
+          { label: 'Exempt ratio', value: pct(data?.netExemptRatio ?? data?.exemptRatio), hint: 'Rule 42 E ÷ F' },
           {
             label: 'Unclassified lines',
             value: String(data?.unclassified.count ?? 0),
@@ -699,6 +715,13 @@ export function ExemptTurnoverView({ q }: { q: Q }) {
       <ReportNotes
         notes={[
           'This ratio is the input to the Rule 42 / 43 reversal in B-3. It decides how much of the month’s input credit the hospital keeps — for a hospital it is the largest number on the sales side.',
+          ...(data?.notesNetted && data.notesNetted.count > 0
+            ? [
+                `Net of ${data.notesNetted.count} credit/debit note(s): exempt, nil-rated and non-GST bills ` +
+                  `${money(data.exemptTurnover)}, notes against them ${money(Math.round((data.notesNetted.exempt + data.notesNetted.nilRated + data.notesNetted.nonGst) * 100) / 100)}, ` +
+                  `net ${money(data.netExemptTurnover)} — the GSTR-1 Table 8 figure. The table below shows the bills before notes.`,
+              ]
+            : []),
         ]}
       />
       <div className="flex justify-end">
@@ -991,6 +1014,18 @@ export function Gstr3bView({ q }: { q: Q }) {
   const itcAvailable = data?.inputTaxCredit.available ?? 0;
   const itcReversed = data?.inputTaxCredit.reversed ?? 0;
   const itcNet = data?.inputTaxCredit.net ?? 0;
+  // Tax on goods returned to suppliers, written off or expired (B-6) — taken
+  // off the credit before Rule 42, and shown here as its own line.
+  const itcReturned = data?.inputTaxCredit.returnedOrWrittenOff ?? 0;
+  const itcBeforeReturns = data?.inputTaxCredit.beforeReturns ?? itcAvailable;
+  const owedBack = data?.reversalAddedToLiability;
+  const owedBackTotal = owedBack ? Math.round((owedBack.igst + owedBack.cgst + owedBack.sgst) * 100) / 100 : 0;
+  const returnsDrill = (): Drill => ({
+    kind: 'working', title: '4(A) — goods returned to suppliers, written off or expired (B-3 step R, from B-6)',
+    rows: (reversal.data?.working ?? [])
+      .filter((w) => ['T', 'T3', 'R', 'C1'].includes(w.step))
+      .map((w) => ({ label: `${w.step} — ${w.label}`, amount: w.amount, source: w.source })),
+  });
   const notesDrill = (): Drill => ({ kind: 'notes', title: '3.1(a) — the credit notes netted off', rows: data?.creditNotesApplied ?? [] });
   const rows: BoxRow[] = [
     {
@@ -1037,12 +1072,33 @@ export function Gstr3bView({ q }: { q: Q }) {
         rows: taxableLines().filter((l) => l.isInterState && !l.recipientGstin && l.placeOfSupplyStateCode === s.placeOfSupplyStateCode),
       }),
     })),
+    ...(itcReturned !== 0
+      ? [
+          {
+            box: '4(A)', what: 'Input tax credit on purchases (blocked credit excluded)', value: itcBeforeReturns,
+            drill: (): Drill => ({
+              kind: 'purchases', title: '4(A) — the purchases the credit comes from (eligible only)',
+              rows: (purchases.data?.rows ?? []).filter((p) => (p.itcEligibility ?? 'eligible') === 'eligible'),
+            }),
+          },
+          {
+            box: '4(A)', what: 'Less: goods returned to suppliers, written off or expired', value: -itcReturned,
+            drill: returnsDrill,
+          },
+        ]
+      : []),
     {
-      box: '4(A)', what: 'Input tax credit available (blocked credit excluded)', value: itcAvailable,
-      drill: () => ({
-        kind: 'purchases', title: '4(A) — the purchases the credit comes from (eligible only)',
-        rows: (purchases.data?.rows ?? []).filter((p) => (p.itcEligibility ?? 'eligible') === 'eligible'),
-      }),
+      box: '4(A)',
+      what: itcReturned !== 0
+        ? 'Input tax credit available (after goods returned or written off)'
+        : 'Input tax credit available (blocked credit excluded)',
+      value: itcAvailable,
+      drill: itcReturned !== 0
+        ? returnsDrill
+        : () => ({
+            kind: 'purchases', title: '4(A) — the purchases the credit comes from (eligible only)',
+            rows: (purchases.data?.rows ?? []).filter((p) => (p.itcEligibility ?? 'eligible') === 'eligible'),
+          }),
     },
     {
       box: '4(B)', what: 'Credit reversed — Rule 42 / 43', value: itcReversed,
@@ -1056,6 +1112,12 @@ export function Gstr3bView({ q }: { q: Q }) {
       drill: () => ({
         kind: 'working', title: '4(C) — how the net credit is reached',
         rows: [
+          ...(itcReturned !== 0
+            ? [
+                { label: '4(A) Credit on purchases', amount: itcBeforeReturns, source: 'B-1 purchase register, blocked credit excluded' },
+                { label: 'Less goods returned, written off or expired', amount: -itcReturned, source: 'B-6 Returns & Write-offs (B-3 step R)' },
+              ]
+            : []),
           { label: '4(A) Credit available', amount: itcAvailable, source: 'B-2 / purchase register' },
           { label: 'Less 4(B) credit reversed', amount: -itcReversed, source: 'B-3 Rule 42 / 43 working' },
           { label: '= 4(C) Net input tax credit', amount: itcNet, source: 'GSTR-3B 4(C)' },
@@ -1068,7 +1130,10 @@ export function Gstr3bView({ q }: { q: Q }) {
         kind: 'working', title: '6.1 — how the cash payable is reached',
         rows: [
           { label: 'Outward tax liability, 3.1(a)', amount: data?.outwardTaxable.taxAmount ?? 0, source: 'GSTR-3B 3.1(a), net of credit notes' },
-          { label: 'Less net input tax credit, 4(C)', amount: -itcNet, source: 'GSTR-3B 4(C)' },
+          {
+            label: 'Less net input tax credit, 4(C)', amount: -itcNet,
+            source: owedBackTotal > 0 ? 'GSTR-3B 4(C) — below zero: the credit owed back adds to what is payable' : 'GSTR-3B 4(C)',
+          },
           ...(data?.payableByHead
             ? [
                 { label: 'Payable in cash — IGST', amount: data.payableByHead.igst, source: 'after set-off, head by head' },
@@ -1103,6 +1168,12 @@ export function Gstr3bView({ q }: { q: Q }) {
       : []),
     ...(voided > 0
       ? [`${voided} cancellation note(s) are not netted: the voided sale they reverse is already out of the sales register, so it is reversed once, not twice.`]
+      : []),
+    ...(data?.inputTaxCredit.returnedUnreadable
+      ? ['B-6 Returns & Write-offs could not be read, so tax on goods returned or written off has NOT been taken off the credit. Do not file until B-6 opens.']
+      : []),
+    ...(owedBackTotal > 0
+      ? [`More credit goes back this period than it gave: ${money(owedBackTotal)} is added to the tax payable (IGST ${money(owedBack?.igst)}, CGST ${money(owedBack?.cgst)}, SGST ${money(owedBack?.sgst)}).`]
       : []),
     'Input tax credit covers pharmacy and inventory purchases only. Credit on equipment, rent, utilities and professional services is not recorded in this system and must be added by hand.',
   ];
@@ -1158,6 +1229,40 @@ export function Gstr3bView({ q }: { q: Q }) {
 
 // ── A-10 ───────────────────────────────────────────────────────────────────
 
+type LedgerCheck = NonNullable<NonNullable<ReturnType<typeof R.useAdvancesReport>['data']>['ledgerCheck']>;
+
+/** Gap 283: the register's balance for each stay against the stay's deposit ledger. */
+function DepositLedgerCheck({ check }: { check: LedgerCheck }) {
+  const skipped = check.outsidePeriod
+    ? ` ${check.outsidePeriod} stay(s) also have deposits outside these dates, so they are not compared here.`
+    : '';
+  return (
+    <section className="space-y-2">
+      <TieBack
+        against="the deposit ledger"
+        agrees={check.agrees}
+        detail={
+          check.agrees
+            ? `What this register shows as held matches the deposit ledger for all ${check.compared} stay(s).${skipped}`
+            : `${check.differences.length} of ${check.compared} stay(s) differ from the deposit ledger.${skipped}`
+        }
+      />
+      {check.differences.length ? (
+        <ReportTable
+          columns={[
+            { key: 'p', label: 'Patient', cell: (r: LedgerCheck['differences'][number]) => r.patientName ?? r.mrn ?? '—' },
+            { key: 'r', label: 'Held in this register', align: 'right', cell: (r: LedgerCheck['differences'][number]) => plain(r.registerBalance) },
+            { key: 'l', label: 'Held in deposit ledger', align: 'right', cell: (r: LedgerCheck['differences'][number]) => plain(r.ledgerBalance) },
+            { key: 'd', label: 'Difference', align: 'right', cell: (r: LedgerCheck['differences'][number]) => plain(r.difference) },
+            { key: 'w', label: 'Why', cell: (r: LedgerCheck['differences'][number]) => r.reason },
+          ]}
+          rows={check.differences}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function AdvancesView({ q }: { q: Q }) {
   const { data, isLoading } = R.useAdvancesReport(q);
   const d = useStatDrill();
@@ -1203,6 +1308,7 @@ export function AdvancesView({ q }: { q: Q }) {
           onExcel={() => exportXlsx('gst-advances', cols, rows, q)} onPdf={() => exportPdf('gst-advances', cols, rows, q)} disabled={!rows.length} />
       </div>
       <ReportTable columns={cols} rows={rows} />
+      {data?.ledgerCheck ? <DepositLedgerCheck check={data.ledgerCheck} /> : null}
       {(data?.summary.unclassifiedCount ?? 0) > 0 ? (
         <ReportNotes
           notes={[

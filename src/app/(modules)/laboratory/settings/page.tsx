@@ -35,7 +35,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { formatINR } from '@/lib/money';
 import { toast } from 'sonner';
-import { apiErrorCode, useRangeStatus, type RangeFilter } from '@/hooks/use-lab-catalog';
+import { apiErrorCode, useClearPlaceholders, useRangeStatus, type RangeFilter } from '@/hooks/use-lab-catalog';
 import { RangeApprovalSection } from '@/components/laboratory/catalog/range-approval';
 import { CatalogReviewSection, PriceReasonDialog, RetireDialog } from '@/components/laboratory/catalog/catalog-review';
 import { CatalogImportSection } from '@/components/laboratory/catalog/catalog-import';
@@ -69,7 +69,6 @@ import {
 } from '@/components/laboratory/lab-report-preview';
 import { useLoincLabTests } from '@/hooks/use-loinc';
 import { useDebounce } from '@/hooks/use-debounce';
-import test from 'node:test';
 
 export default function LabSettingsPage() {
   return (
@@ -103,7 +102,7 @@ function LabSettingsPageInner() {
           </TabsTrigger>
           <TabsTrigger value="review">
             <AlertTriangle className="mr-1.5 h-4 w-4" />
-            Price &amp; Duplicates
+            Price, Duplicates &amp; Ranges
           </TabsTrigger>
           {canEditCatalog && (
             <TabsTrigger value="import">
@@ -147,45 +146,71 @@ function LabSettingsPageInner() {
 // ============================================================
 
 interface CatalogIssue {
-  kind: 'placeholder_text' | 'duplicate_name' | 'price_above_panel';
+  kind: 'placeholder_text' | 'possible_duplicate' | 'price_above_panel' | 'range_review';
   testIds: string[];
   testNames: string[];
   field?: string;
   message: string;
+  clearable?: boolean;
 }
 
 const ISSUE_LABEL: Record<CatalogIssue['kind'], string> = {
   placeholder_text: 'Placeholder text',
-  duplicate_name: 'Possible duplicate',
+  possible_duplicate: 'Possible duplicate',
   price_above_panel: 'Price check',
+  range_review: 'Range check',
 };
 
-// Gap 369: review flags for the Lab Admin — placeholder text, near-duplicate
-// names, an analyte priced above a panel that includes it. Read-only: the
-// lab owner decides what to change.
+// Gap 369 / ADMIN-369: flags still waiting for an answer. Placeholder text can
+// be cleared here; prices, duplicates and ranges are answered on the review tab.
 function CatalogReviewFlags() {
   const { data } = useQuery({
     queryKey: ['lab', 'tests', 'quality-flags'],
     queryFn: async () => (await apiGet<CatalogIssue[]>('/lab/tests/quality-flags')).data ?? [],
   });
+  const clear = useClearPlaceholders();
   const [open, setOpen] = useState(false);
   if (!data || data.length === 0) return null;
+  const clearable = [...new Set(data.filter((i) => i.kind === 'placeholder_text' && i.clearable).flatMap((i) => i.testIds))];
+  const clearText = async (testIds: string[]) => {
+    try {
+      const out = await clear.mutateAsync(testIds);
+      toast.success(`Placeholder text cleared on ${out.cleared.length} test(s)`);
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, 'Could not clear the placeholder text'));
+    }
+  };
   return (
     <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-      <button type="button" className="flex w-full items-center gap-2 text-left font-semibold" onClick={() => setOpen((o) => !o)}>
-        <AlertTriangle className="h-4 w-4" />
-        {data.length} catalogue item(s) need review
-        <span className="ml-auto font-normal underline">{open ? 'Hide' : 'Show'}</span>
-      </button>
+      <div className="flex w-full items-center gap-2">
+        <button type="button" className="flex flex-1 items-center gap-2 text-left font-semibold" onClick={() => setOpen((o) => !o)}>
+          <AlertTriangle className="h-4 w-4" />
+          {data.length} catalogue item(s) need review
+        </button>
+        {clearable.length > 0 && (
+          <Button size="sm" variant="outline" className="h-7 border-amber-400 bg-white text-xs" disabled={clear.isPending} onClick={() => void clearText(clearable)}>
+            Clear placeholder text{clearable.length > 1 ? ` (${clearable.length} tests)` : ''}
+          </Button>
+        )}
+        <button type="button" className="font-normal underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>
+      </div>
       {open && (
-        <ul className="mt-2 space-y-1">
-          {data.map((i, idx) => (
-            <li key={`${i.kind}-${i.testIds.join('-')}-${i.field ?? ''}-${idx}`}>
-              <Badge variant="outline" className="mr-2 border-amber-400 text-[10px]">{ISSUE_LABEL[i.kind]}</Badge>
-              {i.message}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-2 space-y-1">
+            {data.map((i, idx) => (
+              <li key={`${i.kind}-${i.testIds.join('-')}-${i.field ?? ''}-${idx}`} className="flex flex-wrap items-center gap-1">
+                <Badge variant="outline" className="mr-1 border-amber-400 text-[10px]">{ISSUE_LABEL[i.kind]}</Badge>
+                <span>{i.message}</span>
+                {i.kind === 'placeholder_text' && i.clearable && (
+                  <button type="button" className="ml-2 underline" disabled={clear.isPending} onClick={() => void clearText(i.testIds)}>
+                    Clear
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px]">Prices, duplicates and ranges can be kept with a reason on the Price, Duplicates &amp; Ranges tab.</p>
+        </>
       )}
     </div>
   );
@@ -212,9 +237,15 @@ function TestCatalogSection() {
     ...(priceReview ? { priceReview: true } : {}),
   } as Parameters<typeof useLabTests>[0]);
   const deleteTest = useDeleteLabTest();
+  const filtered = !!search || rangeStatus !== 'all' || priceReview;
+  const clearFilters = () => {
+    setSearch('');
+    setRangeStatus('all');
+    setPriceReview(false);
+    setPage(1);
+  };
 
   const tests = data?.data ?? [];
-  console.log(tests)
   const meta = data?.meta;
 
   const handleDelete = async (id: string, name: string) => {
@@ -307,20 +338,29 @@ function TestCatalogSection() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center">
+                  <td colSpan={9} className="px-4 py-8 text-center">
                     <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                   </td>
                 </tr>
               ) : tests.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center">
-                    <div className="flex flex-col items-center gap-2">
-                      <Beaker className="h-8 w-8 text-muted-foreground/50" />
-                      <p className="text-muted-foreground">No tests in your catalog yet.</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Use <span className="font-semibold">Import Templates</span> to clone the platform-wide list.
-                      </p>
-                    </div>
+                  <td colSpan={9} className="px-4 py-12 text-center">
+                    {/* ADMIN-369: an empty filtered list must not read as an empty catalogue. */}
+                    {filtered ? (
+                      <div className="flex flex-col items-center gap-2">
+                        <Search className="h-8 w-8 text-muted-foreground/50" />
+                        <p className="text-muted-foreground">No tests match this search or filter.</p>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={clearFilters}>Show all tests</Button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        <Beaker className="h-8 w-8 text-muted-foreground/50" />
+                        <p className="text-muted-foreground">No tests in your catalog yet.</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Use <span className="font-semibold">Import Templates</span> to clone the platform-wide list.
+                        </p>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -570,14 +610,17 @@ function TestFormDialog({
     }
 
     const { aliases, tags } = splitSynonyms(synonyms);
+    // ADMIN-369: on an edit an emptied box is sent as '' so the server clears
+    // it; undefined meant "unchanged", so placeholder text could never be removed.
+    const text = (v: string) => v.trim() || (isEdit ? '' : undefined);
     const payload = {
       testName: formData.testName,
       testCode: formData.testCode || undefined,
       sampleType: formData.sampleType || undefined,
-      specimen: formData.specimen || undefined,
-      instructions: formData.instructions || undefined,
-      description: formData.description || undefined,
-      interpretation: formData.interpretation || undefined,
+      specimen: text(formData.specimen),
+      instructions: text(formData.instructions),
+      description: text(formData.description),
+      interpretation: text(formData.interpretation),
       turnaroundHours: formData.turnaroundHours || undefined,
       price: formData.price,
       parameters: parameters as unknown as LabTestParameter[],

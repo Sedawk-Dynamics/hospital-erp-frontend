@@ -60,7 +60,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPatch } from '@/lib/api';
-import { formatDate, formatDateTime, formatDateTimeAmPm, toInputDateStr } from '@/lib/date-utils';
+import { formatDate, formatDateTime, formatDateTimeAmPm, toInputDateStr, eventDateTimePayload, eventDateTimeProblem } from '@/lib/date-utils';
+import { EventDateTimeFields } from './event-date-time-fields';
 import { toast } from 'sonner';
 import type { Admission, Patient, DoctorProfile, BedWithStatus } from '@/types';
 import { FrontDeskRegisterDialog } from '@/components/hospital/frontdesk-register-dialog';
@@ -190,6 +191,7 @@ function AdmissionDialog({
   const [selectedWardId, setSelectedWardId] = useState('');
   const [selectedBedId, setSelectedBedId] = useState('');
   const [admissionDate, setAdmissionDate] = useState(toInputDateStr());
+  const [admissionTime, setAdmissionTime] = useState(''); // ADMIN-342
   const [expectedDischarge, setExpectedDischarge] = useState('');
   const [admissionReason, setAdmissionReason] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
@@ -315,7 +317,7 @@ function AdmissionDialog({
         patientId,
         doctorId: selectedDoctorId || undefined,
         visitType: 'ip',
-        visitDate: admissionDate,
+        visitDate: eventDateTimePayload(admissionDate, admissionTime),
       });
       const visitId = visitRes.data.id;
 
@@ -326,7 +328,7 @@ function AdmissionDialog({
         // Doctor optional now — omit when not chosen.
         doctorId: selectedDoctorId || undefined,
         admissionType,
-        admissionDate,
+        admissionDate: eventDateTimePayload(admissionDate, admissionTime),
         expectedDischargeDate: expectedDischarge || undefined,
         admissionReason: admissionReason || undefined,
         depositAmount: depositAmount ? parseFloat(depositAmount) : 0,
@@ -416,6 +418,7 @@ function AdmissionDialog({
     setSelectedWardId('');
     setSelectedBedId('');
     setAdmissionDate(toInputDateStr());
+    setAdmissionTime('');
     setExpectedDischarge('');
     setAdmissionReason('');
     setDepositAmount('');
@@ -746,14 +749,13 @@ function AdmissionDialog({
               </div>
 
               <>
-                  <div className="grid gap-1.5">
-                    <Label>Admission Date *</Label>
-                    <Input
-                      type="date"
-                      value={admissionDate}
-                      onChange={(e) => setAdmissionDate(e.target.value)}
-                    />
-                  </div>
+                  <EventDateTimeFields
+                    label="Admission Date *"
+                    date={admissionDate}
+                    time={admissionTime}
+                    onDateChange={setAdmissionDate}
+                    onTimeChange={setAdmissionTime}
+                  />
                   <div className="grid gap-1.5">
                     <Label>Expected Discharge</Label>
                     <Input
@@ -1006,7 +1008,14 @@ function AdmissionDialog({
                 Back
               </Button>
               <Button
-                onClick={() => admitMutation.mutate()}
+                onClick={() => {
+                  const problem = eventDateTimeProblem(admissionDate, admissionTime, 'admission');
+                  if (problem) {
+                    toast.error(problem);
+                    return;
+                  }
+                  admitMutation.mutate();
+                }}
                 disabled={admitMutation.isPending || !requiredChecklistDone}
               >
                 {admitMutation.isPending ? 'Admitting...' : 'Confirm Admission'}
@@ -1255,9 +1264,10 @@ function DischargeDialog({
   const router = useRouter();
   const { user } = useAuthStore();
   const roles = user?.roles ?? (user?.role?.name ? [user.role.name] : []);
-  const canForce = roles.some((r) => r === 'admin' || r === 'super_admin');
+  const canForce = roles.some((r) => r === 'admin' || r === 'hospital_manager' || r === 'super_admin');
 
   const [dischargeDate, setDischargeDate] = useState(toInputDateStr());
+  const [dischargeTime, setDischargeTime] = useState(''); // ADMIN-342
   const [notes, setNotes] = useState('');
   const [payerCaseId, setPayerCaseId] = useState('');
   const [releaseUndertaking, setReleaseUndertaking] = useState('');
@@ -1296,7 +1306,7 @@ function DischargeDialog({
       (await apiPatch<{ dischargeBilling?: DischargeBillingSummary | null; dischargeBillingError?: string | null }>(
         `/clinical/admissions/${admission.id}/discharge`,
         {
-          dischargeDate,
+          dischargeDate: eventDateTimePayload(dischargeDate, dischargeTime),
           notes: notes || undefined,
           ...(opts?.force ? { force: true, reason: notes.trim() } : {}),
           ...(opts?.payerCaseId ? { payerCaseId: opts.payerCaseId, releaseUndertaking: opts.releaseUndertaking } : {}),
@@ -1402,22 +1412,32 @@ function DischargeDialog({
               <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm space-y-1">
                 <p><span className="text-muted-foreground">Ward:</span> {admission.ward?.name ?? '-'}</p>
                 <p><span className="text-muted-foreground">Bed:</span> {admission.bed?.bedNumber ?? '-'}</p>
-                <p><span className="text-muted-foreground">Admitted:</span> {admission.admissionDate ? formatDate(admission.admissionDate) : '-'}</p>
+                <p><span className="text-muted-foreground">Admitted:</span> {admission.admissionDate ? formatDateTime(admission.admissionDate) : '-'}</p>
               </div>
 
               {/* The override below needs a reason, so the field has to exist on
                   this branch too — it is only rendered in the normal-discharge
                   branch otherwise. */}
               {canForce && (
-                <div className="grid gap-1.5">
-                  <Label>Override reason *</Label>
-                  <Textarea
-                    placeholder="Required to discharge without a summary — e.g. LAMA, transfer-out, death"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    rows={2}
+                <>
+                  {/* ADMIN-342: a LAMA / death recorded later must keep when it happened. */}
+                  <EventDateTimeFields
+                    label="Discharge Date *"
+                    date={dischargeDate}
+                    time={dischargeTime}
+                    onDateChange={setDischargeDate}
+                    onTimeChange={setDischargeTime}
                   />
-                </div>
+                  <div className="grid gap-1.5">
+                    <Label>Override reason *</Label>
+                    <Textarea
+                      placeholder="Required to discharge without a summary — e.g. LAMA, transfer-out, death"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={2}
+                    />
+                  </div>
+                </>
               )}
             </div>
           ) : (
@@ -1427,17 +1447,16 @@ function DischargeDialog({
               <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm space-y-1">
                 <p><span className="text-muted-foreground">Ward:</span> {admission.ward?.name ?? '-'}</p>
                 <p><span className="text-muted-foreground">Bed:</span> {admission.bed?.bedNumber ?? '-'}</p>
-                <p><span className="text-muted-foreground">Admitted:</span> {admission.admissionDate ? formatDate(admission.admissionDate) : '-'}</p>
+                <p><span className="text-muted-foreground">Admitted:</span> {admission.admissionDate ? formatDateTime(admission.admissionDate) : '-'}</p>
               </div>
 
-              <div className="grid gap-1.5">
-                <Label>Discharge Date *</Label>
-                <Input
-                  type="date"
-                  value={dischargeDate}
-                  onChange={(e) => setDischargeDate(e.target.value)}
-                />
-              </div>
+              <EventDateTimeFields
+                label="Discharge Date *"
+                date={dischargeDate}
+                time={dischargeTime}
+                onDateChange={setDischargeDate}
+                onTimeChange={setDischargeTime}
+              />
 
               <div className="grid gap-1.5">
                 <Label>Notes</Label>
@@ -1492,6 +1511,11 @@ function DischargeDialog({
                       toast.error('Enter a reason in Notes before overriding (e.g. LAMA, transfer-out, death)');
                       return;
                     }
+                    const problem = eventDateTimeProblem(dischargeDate, dischargeTime, 'discharge');
+                    if (problem) {
+                      toast.error(problem);
+                      return;
+                    }
                     dischargeMutation.mutate({ force: true });
                   }}
                   disabled={dischargeMutation.isPending}
@@ -1511,6 +1535,11 @@ function DischargeDialog({
                 onClick={() => {
                   if (payerCaseId && releaseUndertaking.trim().length < 5) {
                     toast.error('Enter the payer-case release undertaking');
+                    return;
+                  }
+                  const problem = eventDateTimeProblem(dischargeDate, dischargeTime, 'discharge');
+                  if (problem) {
+                    toast.error(problem);
                     return;
                   }
                   dischargeMutation.mutate({ payerCaseId: payerCaseId || undefined, releaseUndertaking: payerCaseId ? releaseUndertaking.trim() : undefined });
@@ -2253,6 +2282,7 @@ export function InPatientList() {
         open={registerNewOpen}
         onOpenChange={setRegisterNewOpen}
         initialMode="new"
+        offerBookingAfterRegister={false}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['patients'] });
           queryClient.invalidateQueries({ queryKey: ['hospital'] });

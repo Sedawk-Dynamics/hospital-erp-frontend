@@ -16,7 +16,8 @@ interface FormSubmissionViewProps {
   compact?: boolean;
 }
 
-function widthClass(w?: 'full' | 'half' | 'third') {
+function widthClass(w?: FormField['width']) {
+  if (w === 'quarter') return 'sm:col-span-6 lg:col-span-3';
   if (w === 'half') return 'sm:col-span-6';
   if (w === 'third') return 'sm:col-span-4';
   return 'sm:col-span-12';
@@ -65,6 +66,11 @@ function renderValue(field: FormField, raw: unknown): React.ReactNode {
       );
     case 'textarea':
       return <p className="whitespace-pre-wrap">{String(raw)}</p>;
+    case 'signature':
+      return (
+        // eslint-disable-next-line @next/next/no-img-element -- a data URL, nothing to optimise
+        <img src={String(raw)} alt={field.label} className="h-24 max-w-full rounded border bg-white object-contain" />
+      );
     case 'time':
       // Stored as literal "HH:mm" — no date to format against, so print as-is.
       return <span>{String(raw)}</span>;
@@ -110,6 +116,12 @@ export function FormSubmissionView({ schema, data, className, compact = false }:
               <h4 className={cn('font-semibold text-foreground border-b pb-1', compact ? 'text-xs' : 'text-sm')}>
                 {field.label}
               </h4>
+              {/* The text the person was shown, e.g. the wording of a consent. */}
+              {field.helpText && (
+                <p className={cn('mt-1 whitespace-pre-line text-muted-foreground', compact ? 'text-[11px]' : 'text-sm')}>
+                  {field.helpText}
+                </p>
+              )}
             </div>
           );
         }

@@ -9,7 +9,7 @@
 // `forms.service.ts:validateAndNormalizeSubmissionData`, so this is just
 // for fast UX feedback.
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,6 +24,7 @@ import {
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SignaturePad } from './signature-pad';
 import {
   DURATION_UNITS,
   type FormField,
@@ -74,12 +75,39 @@ interface FormRendererProps {
    * case those fields simply start blank.
    */
   patientContext?: PatientAutofillContext | null;
+  /**
+   * How required fields are enforced. `strict` (a consent being agreed to) also
+   * needs required checkboxes ticked; `none` (a refusal) needs nothing.
+   */
+  requirement?: 'normal' | 'strict' | 'none';
+  /** Shows a "Save draft" button. A draft may be incomplete, so nothing is checked. */
+  onSaveDraft?: (values: FormValues) => void;
+  /** Extra controls between the fields and the buttons. */
+  children?: ReactNode;
+  /** Draws each section in its own box. */
+  boxedSections?: boolean;
+  /** Extra content at the top of a section's box, by the section's key. */
+  sectionIntro?: Record<string, ReactNode>;
+  /** Drawn above the fields from the answers as they are typed. */
+  summary?: (values: FormValues) => ReactNode;
 }
 
-function widthClass(w?: 'full' | 'half' | 'third') {
+function widthClass(w?: FormField['width']) {
+  if (w === 'quarter') return 'sm:col-span-6 lg:col-span-3';
   if (w === 'half') return 'sm:col-span-6';
   if (w === 'third') return 'sm:col-span-4';
   return 'sm:col-span-12';
+}
+
+/** Fields under the section heading they follow. */
+function groupBySection(fields: FormField[]): Array<{ section: FormField | null; fields: FormField[] }> {
+  const groups: Array<{ section: FormField | null; fields: FormField[] }> = [];
+  for (const f of fields) {
+    if (f.type === 'section') groups.push({ section: f, fields: [] });
+    else if (groups.length) groups[groups.length - 1].fields.push(f);
+    else groups.push({ section: null, fields: [f] });
+  }
+  return groups;
 }
 
 /**
@@ -178,6 +206,12 @@ export function FormRenderer({
   cancelLabel = 'Cancel',
   readOnly = false,
   patientContext,
+  requirement = 'normal',
+  onSaveDraft,
+  children,
+  boxedSections = false,
+  sectionIntro,
+  summary,
 }: FormRendererProps) {
   const [values, setValues] = useState<FormValues>(() =>
     buildInitialState(schema, defaultValues, patientContext),
@@ -217,8 +251,12 @@ export function FormRenderer({
               v === undefined ||
               v === '' ||
               (Array.isArray(v) && v.length === 0);
-      if (f.required && empty) {
+      if (requirement !== 'none' && f.required && empty) {
         e[f.key] = `${f.label} is required`;
+        continue;
+      }
+      if (requirement === 'strict' && f.required && f.type === 'checkbox' && v !== true) {
+        e[f.key] = 'Tick this to agree';
         continue;
       }
       if ((f.type === 'number' || f.type === 'number_unit') && v !== null && v !== '') {
@@ -246,16 +284,13 @@ export function FormRenderer({
     await onSubmit(values);
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid grid-cols-12 gap-4">
-        {schema.fields.map((field) => {
+  const renderField = (field: FormField) => {
           if (field.type === 'section') {
             return (
               <div key={field.id} className="col-span-12 mt-2">
                 <h3 className="text-base font-semibold text-foreground border-b pb-1.5">{field.label}</h3>
                 {field.helpText && (
-                  <p className="text-xs text-muted-foreground mt-1">{field.helpText}</p>
+                  <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{field.helpText}</p>
                 )}
               </div>
             );
@@ -371,7 +406,7 @@ export function FormRenderer({
                     <SelectTrigger className="h-10 w-full">
                       <SelectValue placeholder={field.placeholder ?? 'Select…'}>
                         {(val) => {
-                          if (!val) return null;
+                          if (!val) return field.placeholder ?? 'Select…';
                           const opt = options.find((o) => o.value === val);
                           return opt?.label ?? val;
                         }}
@@ -591,6 +626,16 @@ export function FormRenderer({
               );
               break;
             }
+            case 'signature':
+              control = (
+                <SignaturePad
+                  value={(v as string) || null}
+                  onChange={(value) => setField(field.key, value)}
+                  label={field.label}
+                  disabled={readOnly}
+                />
+              );
+              break;
             default:
               control = null;
           }
@@ -607,14 +652,49 @@ export function FormRenderer({
               </div>
             </div>
           );
-        })}
-      </div>
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {summary?.(values)}
+      {boxedSections ? (
+        groupBySection(schema.fields).map(({ section, fields }, i) => (
+          <section key={section?.id ?? i} aria-label={section?.label} className="rounded-xl border bg-card p-4 shadow-sm">
+            {section && (
+              <h3 className="-mx-4 -mt-4 mb-4 rounded-t-xl border-b bg-primary/5 px-4 py-2.5 text-sm font-semibold text-primary">
+                {section.label}
+              </h3>
+            )}
+            {section && sectionIntro?.[section.key]}
+            <div className="grid grid-cols-12 gap-4">{fields.map(renderField)}</div>
+            {section?.helpText && (
+              <p className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{section.helpText}</p>
+            )}
+          </section>
+        ))
+      ) : (
+        <div className="grid grid-cols-12 gap-4">{schema.fields.map(renderField)}</div>
+      )}
+
+      {children}
+
+      {/* On a long form the red fields can be far above the button. */}
+      {dataFields.some((f) => errors[f.key]) && (
+        <p role="alert" className="text-sm text-destructive">
+          Please correct: {dataFields.filter((f) => errors[f.key]).map((f) => f.label).join(', ')}
+        </p>
+      )}
 
       {!readOnly && (
         <div className="flex justify-end gap-2 pt-2 border-t">
           {onCancel && (
             <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
               {cancelLabel}
+            </Button>
+          )}
+          {onSaveDraft && (
+            <Button type="button" variant="outline" onClick={() => onSaveDraft(values)} disabled={isSubmitting}>
+              Save draft
             </Button>
           )}
           <Button type="submit" disabled={isSubmitting}>

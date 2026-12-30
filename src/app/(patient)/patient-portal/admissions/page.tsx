@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { BedDouble, ChevronRight, Stethoscope, MapPin } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 import { usePatientProfileStore } from '@/stores/patient-profile-store';
-import { se } from 'date-fns/locale';
+import { SurgeryConsents } from '../_components/surgery-consents';
 
 interface AdmissionListItem {
   id: string;
@@ -57,6 +57,8 @@ export default function AdmissionsListPage() {
           Your in-patient stays — admission details, diagnoses, vitals, medications, procedures and bills
         </p>
       </div>
+
+      <SurgeryConsents />
 
       {isLoading ? (
         <div className="flex justify-center py-12">

@@ -36,11 +36,12 @@ export interface PayerMergeResult {
 
 const basePath = (kind: MergeablePayerKind) => (kind === 'insurer' ? '/insurance/insurers' : '/insurance/tpa');
 
-/** Hospital Admin (or super admin) — the only roles the backend lets merge. */
+/** Hospital Admin, Hospital Manager (or super admin) — the only roles the backend lets merge. */
 export function useIsHospitalAdmin() {
   const user = useAuthStore((s) => s.user);
   const slug = (user?.role?.slug ?? user?.role?.name ?? '').toLowerCase().replace(/[\s-]+/g, '_');
-  return slug === 'admin' || slug === 'super_admin' || Boolean(user?.roles?.some((r) => r === 'admin' || r === 'super_admin'));
+  const runs = (r: string) => r === 'admin' || r === 'hospital_manager' || r === 'super_admin';
+  return runs(slug) || Boolean(user?.roles?.some(runs));
 }
 
 export function usePayerMergePreview(kind: MergeablePayerKind, duplicateId?: string, keepId?: string) {

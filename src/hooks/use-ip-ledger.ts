@@ -35,11 +35,23 @@ export interface LedgerLine {
   cessAmount?: number;
 }
 
+/** A completed surgery whose cost is not on a bill yet. */
+export interface SurgeryToBill {
+  id: string;
+  procedureName: string;
+  completedAt: string | null;
+  /** The price already set or matched by name; null when one has to be chosen. */
+  price: { amount: number; source: 'manual' | 'tariff' | 'tariff_match'; label: string; serviceTariffId?: string } | null;
+}
+
 export interface AdmissionLedger {
   admissionId: string;
   patientId: string;
   billingCategory: string;
   lines: LedgerLine[];
+  surgeriesToBill?: SurgeryToBill[];
+  /** Front desk and hospital admin only. */
+  canAddSurgeryCost?: boolean;
   categoryTotals: Array<{ category: string; posted: number; pending: number; total: number }>;
   bills: Array<{ id: string; billNumber: string; status: string; totalAmount: number; amountPaid: number; balanceDue: number }>;
   totals: {

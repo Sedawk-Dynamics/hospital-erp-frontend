@@ -1,5 +1,6 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost, apiPatch, apiDelete, apiPut } from '@/lib/api';
+import type { OtConsentSummary } from '@/hooks/use-ot-consent';
 
 // ============================================================
 // Types — match the OtRequest schema (extended on 2026-05-14)
@@ -22,17 +23,17 @@ export interface OTRequest {
   doctorId: string;
   doctor?: {
     id: string;
-    user?: { firstName: string; lastName: string };
+    user?: { id?: string; firstName: string; lastName: string };
   };
   surgeonId?: string | null;
   surgeon?: {
     id: string;
-    user?: { firstName: string; lastName: string };
+    user?: { id?: string; firstName: string; lastName: string };
   } | null;
   anaesthetistId?: string | null;
   anaesthetist?: {
     id: string;
-    user?: { firstName: string; lastName: string };
+    user?: { id?: string; firstName: string; lastName: string };
   } | null;
   otId?: string | null;
   ot?: { id: string; name: string; location?: string | null; status?: string } | null;
@@ -77,13 +78,29 @@ export interface OTRequest {
   doctorResponseNote?: string | null;
   doctorRespondedAt?: string | null;
   rescheduleCount?: number;
+  /** The patient's latest signed decision; null when not taken yet. */
+  consent?: OtConsentSummary | null;
+  /** The latest anaesthesia check; null when none is submitted. */
+  anaesthesia?: import('@/hooks/use-ot-anaesthesia').AnaesthesiaSummary | null;
+  /** Who started and completed it, and what was set aside to start an emergency. */
+  surgeryRecord?: {
+    started?: {
+      by: string;
+      at: string;
+      withoutConsent?: { reason: string; doctors: string[] };
+      notFitOverruled?: { reason: string };
+      labsPending?: string[];
+      samplesNotSent?: boolean;
+    };
+    completed?: { by: string; at: string };
+  } | null;
   // The OT Home table also handles the legacy display alias "pending" which the
   // frontend was originally mapping. We accept it on the type for back-compat.
   otName?: string | null;
   createdAt: string;
   updatedAt: string;
   // ── Detail-only (GET /ot-requests/:id) — gaps 352/354 ──────────────────
-  /** What Complete will post to the stay; null when no price is configured. */
+  /** What will go on the bill when the front desk or admin adds it; null when no price is configured. */
   chargePreview?: {
     amount: number;
     source: 'manual' | 'tariff' | 'tariff_match';
@@ -104,31 +121,38 @@ export interface OTRequest {
   postedAmount?: number;
   /** Gap 352: true once any line is on a bill — a posted ₹0 no-charge line counts. */
   isPosted?: boolean;
-  /** Returned by the Complete call: what was (or was not) posted. */
-  billing?: { posted: boolean; amount: number; billNumber: string | null; message: string };
+  /** Returned by the Complete call: who adds the cost. */
+  billing?: { posted: boolean; message: string };
 }
 
 /** One clash the server found for a proposed slot (gap 351). */
 export interface OtConflict {
-  kind: 'theatre' | 'surgeon' | 'anaesthetist' | 'patient' | 'doctor_availability';
+  kind: 'theatre' | 'theatre_closed' | 'surgeon' | 'anaesthetist' | 'patient' | 'doctor_availability';
   message: string;
   otRequestId?: string;
 }
 
-type ApiErrorShape = {
-  response?: { status?: number; data?: { code?: string; message?: string; details?: { conflicts?: OtConflict[] } } };
-};
-
-/** The machine-readable code the OT endpoints attach to rule failures. */
-export function otErrorCode(err: unknown): string | undefined {
-  return (err as ApiErrorShape)?.response?.data?.code;
+/** The clashes, and whether this booking may go ahead despite them. */
+export interface OtConflictInfo {
+  conflicts: OtConflict[];
+  canOverride: boolean;
+  /** An emergency taking a busy slot has to say why. */
+  reasonRequired: boolean;
 }
 
+type ApiErrorShape = {
+  response?: { status?: number; data?: { code?: string; message?: string; details?: Partial<OtConflictInfo> } };
+};
+
 /** Conflicts from a 409 OT_CONFLICT response, or null for any other error. */
-export function otConflictsFromError(err: unknown): OtConflict[] | null {
+export function otConflictsFromError(err: unknown): OtConflictInfo | null {
   const data = (err as ApiErrorShape)?.response?.data;
   if (data?.code !== 'OT_CONFLICT') return null;
-  return data.details?.conflicts ?? [];
+  return {
+    conflicts: data.details?.conflicts ?? [],
+    canOverride: data.details?.canOverride ?? false,
+    reasonRequired: data.details?.reasonRequired ?? true,
+  };
 }
 
 interface PaginationMeta {
@@ -224,6 +248,8 @@ export interface CreateOTInput {
   preferredTime?: string;
   /** Book despite the clashes the server listed (gap 351). */
   overrideConflicts?: boolean;
+  /** Required when an emergency takes a busy slot. */
+  overrideReason?: string;
 }
 
 export function useCreateOTRequest() {
@@ -235,6 +261,7 @@ export function useCreateOTRequest() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: otKeys.requests.all });
+      queryClient.invalidateQueries({ queryKey: ['doctor', 'ot-requests'] });
     },
   });
 }
@@ -248,6 +275,7 @@ export function useApproveOTRequest() {
     },
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: otKeys.requests.all });
+      queryClient.invalidateQueries({ queryKey: ['doctor', 'ot-requests'] });
       queryClient.invalidateQueries({ queryKey: otKeys.requests.detail(id) });
     },
   });
@@ -270,6 +298,8 @@ export interface ScheduleOTInput {
   rescheduleReason?: string;
   /** Book despite the clashes the server listed (gap 351). */
   overrideConflicts?: boolean;
+  /** Required when an emergency takes a busy slot. */
+  overrideReason?: string;
 }
 
 export function useScheduleOT() {
@@ -281,6 +311,7 @@ export function useScheduleOT() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: otKeys.requests.all });
+      queryClient.invalidateQueries({ queryKey: ['doctor', 'ot-requests'] });
       queryClient.invalidateQueries({ queryKey: otKeys.requests.detail(variables.id) });
     },
   });
@@ -332,8 +363,92 @@ export interface UpdateOTInput {
   surgeryType?: string;
   speciality?: string;
   overrideConflicts?: boolean;
+  /** Required when an emergency takes a busy slot. */
+  overrideReason?: string;
   /** Start / complete before the scheduled date, confirmed by the user (gap 354). */
   confirmEarly?: boolean;
+  /** A booked surgery turns out to be an emergency. */
+  urgency?: 'emergency';
+  /** Why an emergency goes ahead without consent, or although not fit. */
+  startOverride?: { consentReason?: string; consentDoctorIds?: string[]; notFitReason?: string };
+}
+
+export interface OtStartItem {
+  key: 'booking' | 'consent' | 'anaesthesia' | 'labs';
+  /** `reason`: may go ahead once a reason is given. `warn`: may go ahead as it is. */
+  state: 'ok' | 'warn' | 'reason' | 'blocked';
+  message: string;
+}
+
+/** What is ready and what still stops this surgery from starting. */
+export function useOtStartCheck(id: string) {
+  return useQuery({
+    queryKey: [...otKeys.requests.detail(id), 'start-check'],
+    queryFn: async () =>
+      (
+        await apiGet<{ emergency: boolean; early: boolean; items: OtStartItem[] }>(
+          `/compliance/ot-requests/${id}/start-check`,
+        )
+      ).data,
+    // Another person may be signing or checking right now.
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export interface EmergencyRoom {
+  id: string;
+  name: string;
+  location: string | null;
+  /** `reason`: busy, but an emergency may take it with a reason. */
+  state: 'free' | 'reason' | 'unavailable';
+  problems: string[];
+}
+
+export interface EmergencyRoomsParams {
+  patientId?: string;
+  anaesthetistId?: string;
+  durationMinutes?: number;
+}
+
+/** Every OT room as it is this minute, free ones first. */
+export function useEmergencyRooms(params: EmergencyRoomsParams) {
+  return useQuery({
+    queryKey: [...otKeys.requests.all, 'emergency-rooms', params],
+    queryFn: async () =>
+      (
+        await apiGet<{
+          durationMinutes: number;
+          rooms: EmergencyRoom[];
+          people: Array<{ message: string; blocked: boolean }>;
+        }>('/compliance/ot-emergency/rooms', { params })
+      ).data,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    refetchInterval: 30_000,
+  });
+}
+
+export interface BookEmergencyInput {
+  patientId: string;
+  surgeryName: string;
+  anaesthetistId: string;
+  otId: string;
+  durationMinutes?: number;
+  preOpDiagnosis?: string;
+  reason?: string;
+}
+
+export function useBookEmergencyOt() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: BookEmergencyInput) =>
+      (await apiPost<OTRequest>('/compliance/ot-emergency', data)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: otKeys.requests.all });
+      queryClient.invalidateQueries({ queryKey: ['doctor', 'ot-requests'] });
+    },
+  });
 }
 
 export function useUpdateOTRequest() {
@@ -345,6 +460,7 @@ export function useUpdateOTRequest() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: otKeys.requests.all });
+      queryClient.invalidateQueries({ queryKey: ['doctor', 'ot-requests'] });
       queryClient.invalidateQueries({ queryKey: otKeys.requests.detail(variables.id) });
     },
   });
@@ -368,13 +484,27 @@ export function useBillOtRequest() {
       id,
       collectPayment,
       paymentMethod,
-    }: { id: string; collectPayment?: boolean; paymentMethod?: string }) => {
-      const response = await apiPost<BillOtResult>(`/billing/ot/${id}/bill`, { collectPayment, paymentMethod });
+      serviceTariffId,
+    }: {
+      id: string;
+      collectPayment?: boolean;
+      paymentMethod?: string;
+      /** The price picked from the hospital's price list. */
+      serviceTariffId?: string;
+    }) => {
+      const response = await apiPost<BillOtResult>(`/billing/ot/${id}/bill`, {
+        collectPayment,
+        paymentMethod,
+        serviceTariffId,
+      });
       return response.data;
     },
     onSuccess: (_d, v) => {
       queryClient.invalidateQueries({ queryKey: otKeys.requests.all });
       queryClient.invalidateQueries({ queryKey: otKeys.requests.detail(v.id) });
+      queryClient.invalidateQueries({ queryKey: ['ip-ledger'] });
+      queryClient.invalidateQueries({ queryKey: ['ip-ledger-activity'] });
+      queryClient.invalidateQueries({ queryKey: ['hospital'] });
     },
   });
 }

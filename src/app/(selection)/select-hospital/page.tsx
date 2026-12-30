@@ -11,6 +11,7 @@ import {
 import { useClinicStore } from '@/stores/clinic-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { useHospitalLimit } from '@/hooks/use-hospitals';
+import { AddHospitalDialog } from '@/components/hospital/add-hospital-dialog';
 import { useMySubscription } from '@/hooks/use-subscriptions';
 import { getAutoRouteForRole } from '@/config/role-modules';
 import { cn } from '@/lib/utils';
@@ -20,11 +21,12 @@ import type { Tenant } from '@/types';
 export default function SelectHospitalPage() {
   const router = useRouter();
   const { user, switchHospital } = useAuthStore();
-  const { clinics, selectedClinic, isLoading, fetchClinics, fetchMyHospitals, selectClinic } = useClinicStore();
+  const { clinics, selectedClinic, isLoading, fetchMyHospitals, selectClinic, clearClinic } = useClinicStore();
   const { data: limit } = useHospitalLimit();
   const { data: subData, isLoading: subLoading } = useMySubscription();
   const [isSwitching, setIsSwitching] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
   const switchingRef = useRef(false);
 
   const roleSlug = user?.role?.slug || user?.roles?.[0];
@@ -32,6 +34,9 @@ export default function SelectHospitalPage() {
   const isSuperAdmin = roleSlug === 'super_admin' || roleName === 'super_admin';
   const isAdmin = roleSlug === 'admin' || roleName === 'admin';
   const isHospitalOwner = isAdmin;
+  // The hospital this session is signed in to. Staff work in one hospital per
+  // session; to open another they switch into their account there.
+  const currentTenantId = user?.tenant?.id ?? user?.tenantId ?? null;
 
   // Redirect to subscription-expired if no active subscription (admin/owner only)
   const hasActiveSubscription = subData?.active ?? true; // default true while loading
@@ -49,20 +54,31 @@ export default function SelectHospitalPage() {
   }, [isSuperAdmin, router]);
 
   const canCreateRole = isAdmin;
-  const canCreate = canCreateRole && (limit?.canCreate ?? true);
+  // An owner adds hospitals here on their own, up to the plan's limit (gap #002).
+  const canCreate = canCreateRole && !!limit?.canCreate;
+  const atPlanLimit = canCreateRole && limit?.reason === 'limit';
   const limitLabel = limit
     ? limit.max !== null
       ? `${limit.current}/${limit.max} hospitals`
       : null
     : null;
 
+  // Owners get the hospitals they own. Staff get the hospitals they work in:
+  // one card per hospital where they have an account with the same email and
+  // password (gap #002), and never any other hospital of the same owner.
   useEffect(() => {
-    if (isHospitalOwner) {
-      fetchMyHospitals();
-    } else {
-      fetchClinics();
+    fetchMyHospitals();
+  }, [fetchMyHospitals]);
+
+  // A hospital kept from an earlier sign-in may not be the one this session is
+  // in: a doctor who last worked in their second hospital signs in to their
+  // first. Forget it, so the card marked Selected, and the header inside,
+  // always name the hospital whose data is shown.
+  useEffect(() => {
+    if (!isHospitalOwner && selectedClinic && currentTenantId && selectedClinic.id !== currentTenantId) {
+      clearClinic();
     }
-  }, [isHospitalOwner, fetchClinics, fetchMyHospitals]);
+  }, [isHospitalOwner, selectedClinic, currentTenantId, clearClinic]);
 
   const navigateAfterClinic = useCallback(() => {
     const currentUser = useAuthStore.getState().user;
@@ -80,7 +96,12 @@ export default function SelectHospitalPage() {
       return;
     }
 
-    if (isHospitalOwner) {
+    // Owners always switch. Staff switch only to open another hospital they
+    // work in: that signs this browser in to their account there, with their
+    // role there, so only that hospital's patients, bills and beds are seen.
+    const needsSwitch = isHospitalOwner || (!!currentTenantId && clinic.id !== currentTenantId);
+
+    if (needsSwitch) {
       switchingRef.current = true;
       setIsSwitching(true);
       try {
@@ -118,13 +139,15 @@ export default function SelectHospitalPage() {
       selectClinic(clinic);
       navigateAfterClinic();
     }
-  }, [isHospitalOwner, hasActiveSubscription, switchHospital, selectClinic, navigateAfterClinic, router]);
+  }, [isHospitalOwner, hasActiveSubscription, currentTenantId, switchHospital, selectClinic, navigateAfterClinic, router]);
 
+  // Staff with a single hospital go straight in. Owners stay on the list: they
+  // came here from the owner home on purpose, and may be here to add one.
   useEffect(() => {
-    if (!isLoading && clinics.length === 1 && !selectedClinic && !isSwitching && !switchingRef.current) {
+    if (!isHospitalOwner && !isLoading && clinics.length === 1 && !selectedClinic && !isSwitching && !switchingRef.current) {
       handleSelect(clinics[0]);
     }
-  }, [isLoading, clinics, selectedClinic, isSwitching, handleSelect]);
+  }, [isHospitalOwner, isLoading, clinics, selectedClinic, isSwitching, handleSelect]);
 
   useEffect(() => {
     if (!isHospitalOwner && !isLoading && clinics.length === 0 && user?.tenant && !selectedClinic) {
@@ -150,7 +173,11 @@ export default function SelectHospitalPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 animate-fade-in-up">
         <div>
           <div className="flex items-center gap-3">
-            <button onClick={() => router.back()} className="p-2 rounded-lg hover:bg-surface-container-low transition-colors">
+            <button
+              onClick={() => (isHospitalOwner ? router.push('/owner-home') : router.back())}
+              aria-label="Back"
+              className="p-2 rounded-lg hover:bg-surface-container-low transition-colors"
+            >
               <ArrowLeft className="h-5 w-5 text-on-surface-variant" />
             </button>
             <h1 className="font-headline text-2xl font-extrabold">My Hospitals</h1>
@@ -162,8 +189,42 @@ export default function SelectHospitalPage() {
             {canCreateRole ? 'Select a hospital to manage, or create a new one' : 'Select a hospital to continue'}
           </p>
         </div>
-        {/* Hospital creation is handled by super admin via demo request approval */}
+        {/* The platform team sets up an owner's first hospital; the owner adds
+            the rest here, up to their plan's limit, with no approval. */}
+        {canCreate && (
+          <button
+            onClick={() => setAddOpen(true)}
+            className="self-start sm:self-auto bg-primary text-on-primary font-label font-bold text-sm px-5 py-2.5 rounded-xl hover:shadow-lg transition-shadow inline-flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Hospital
+          </button>
+        )}
+        {atPlanLimit && (
+          <Link
+            href="/manage-subscription"
+            className="self-start sm:self-auto bg-surface-container-low text-primary font-label font-bold text-sm px-5 py-2.5 rounded-xl hover:bg-primary/10 transition-colors inline-flex items-center gap-2"
+          >
+            Upgrade plan to add more
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
       </div>
+
+      <AddHospitalDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        current={limit?.current}
+        max={limit?.max}
+        onCreated={(hospital) => {
+          toast.success(
+            hospital.hospitalCode
+              ? `${hospital.name} is ready. Staff sign in with hospital code ${hospital.hospitalCode}.`
+              : `${hospital.name} is ready.`,
+          );
+          fetchMyHospitals();
+        }}
+      />
 
       {/* Search */}
       {clinics.length > 3 && (
@@ -341,9 +402,11 @@ export default function SelectHospitalPage() {
         </div>
       )}
 
-      {!canCreate && clinics.length > 0 && (
+      {atPlanLimit && clinics.length > 0 && (
         <p className="font-label text-xs text-on-surface-variant text-center mt-6 animate-fade-in-up">
-          Hospital limit reached. Contact your administrator to upgrade your plan.
+          You have used all {limit?.max} hospitals your plan allows.{' '}
+          <Link href="/manage-subscription" className="font-bold text-primary hover:underline">Upgrade your plan</Link>{' '}
+          to add more.
         </p>
       )}
     </div>

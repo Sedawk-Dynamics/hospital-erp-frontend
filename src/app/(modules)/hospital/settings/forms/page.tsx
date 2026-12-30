@@ -1,11 +1,12 @@
 'use client';
 
 // Hospital admin Patient Forms management.
-// Three tabs: Active (this hospital's published/draft forms), Templates
-// (super-admin templates available to clone), Deleted (soft-deleted forms
-// — submissions persist, can be restored).
+// Four tabs: Active (this hospital's published/draft forms), Submissions (gap
+// 036: every form filled in, the MRD inbox — ?tab=submissions opens it),
+// Templates (super-admin templates available to clone), Deleted (soft-deleted
+// forms — submissions persist, can be restored).
 
-import { useState } from 'react';
+import { use, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -14,6 +15,7 @@ import {
   ChevronRight,
   Copy,
   Eye,
+  FileSignature,
   FileText,
   Loader2,
   MoreVertical,
@@ -46,6 +48,7 @@ import {
   useCloneTemplate,
   useArchiveHospitalForm,
   useRestoreHospitalForm,
+  useSetOtConsentForm,
   FORM_CATEGORIES,
   type HospitalForm,
   type FormCategory,
@@ -53,6 +56,7 @@ import {
   type FormTemplate,
 } from '@/hooks/use-forms';
 import { FormPreviewDialog } from '@/components/forms/form-preview-dialog';
+import { SubmissionsInbox } from '@/components/forms/submissions-inbox';
 import { hospitalFormStatus, FORM_STATUS_CLASS } from '@/components/forms/form-status';
 import { Badge } from '@/components/ui/badge';
 
@@ -60,7 +64,15 @@ function categoryLabel(c: FormCategory): string {
   return FORM_CATEGORIES.find((x) => x.value === c)?.label ?? c;
 }
 
-export default function HospitalFormsSettingsPage() {
+type FormsTab = 'active' | 'submissions' | 'templates' | 'archived';
+const TABS: FormsTab[] = ['active', 'submissions', 'templates', 'archived'];
+
+export default function HospitalFormsSettingsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
+  const requested = searchParams ? use(searchParams).tab : undefined;
   const router = useRouter();
   const active = useHospitalForms({ status: 'active', limit: 200 });
   const archived = useHospitalForms({ status: 'archived', limit: 200 });
@@ -70,8 +82,9 @@ export default function HospitalFormsSettingsPage() {
   const cloneTpl = useCloneTemplate();
   const archiveForm = useArchiveHospitalForm();
   const restoreForm = useRestoreHospitalForm();
+  const setOtConsent = useSetOtConsentForm();
 
-  const [tab, setTab] = useState<'active' | 'templates' | 'archived'>('active');
+  const [tab, setTab] = useState<FormsTab>(TABS.includes(requested as FormsTab) ? (requested as FormsTab) : 'active');
   const [search, setSearch] = useState('');
   const [openNew, setOpenNew] = useState(false);
   const [newName, setNewName] = useState('');
@@ -151,6 +164,17 @@ export default function HospitalFormsSettingsPage() {
     }
   }
 
+  async function handleOtConsent(f: HospitalForm) {
+    const enabled = !f.isOtConsent;
+    try {
+      await setOtConsent.mutateAsync({ id: f.id, enabled });
+      toast.success(enabled ? `"${f.name}" is now the OT consent form` : `"${f.name}" is no longer the OT consent form`);
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed';
+      toast.error(msg);
+    }
+  }
+
   async function handleRestore(f: HospitalForm) {
     try {
       await restoreForm.mutateAsync(f.id);
@@ -179,14 +203,15 @@ export default function HospitalFormsSettingsPage() {
         </Button>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'active' | 'templates' | 'archived')}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as FormsTab)}>
         <TabsList variant="line" className="w-full justify-start">
           <TabsTrigger value="active">Active ({active.data?.meta?.total ?? 0})</TabsTrigger>
+          <TabsTrigger value="submissions">Submissions</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="archived">Deleted ({archived.data?.meta?.total ?? 0})</TabsTrigger>
         </TabsList>
 
-        <div className="mt-3 flex items-center gap-3">
+        <div className={tab === 'submissions' ? 'hidden' : 'mt-3 flex items-center gap-3'}>
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -204,9 +229,17 @@ export default function HospitalFormsSettingsPage() {
             {active.isLoading ? (
               <Loader2 className="h-5 w-5 animate-spin text-primary mx-auto my-8" />
             ) : (active.data?.data ?? []).length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                No active forms. Build a new one or clone a template.
-              </p>
+              <div className="space-y-2 py-8 text-center text-sm text-muted-foreground">
+                <p>No active forms. Build a new one, or start from a ready-made template.</p>
+                <div className="flex justify-center gap-2">
+                  <Button size="sm" onClick={() => setOpenNew(true)} className="gap-1.5">
+                    <Plus className="h-3.5 w-3.5" /> New form
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setTab('templates')}>
+                    Browse templates
+                  </Button>
+                </div>
+              </div>
             ) : (
               <ul className="divide-y">
                 {filterByName(active.data?.data ?? []).map((f) => {
@@ -223,6 +256,11 @@ export default function HospitalFormsSettingsPage() {
                         >
                           {f.name}
                         </Link>
+                        {f.isOtConsent && (
+                          <Badge className="bg-primary/10 text-primary" data-testid="ot-consent-badge">
+                            OT consent form
+                          </Badge>
+                        )}
                         {f.hasUnpublishedChanges && (
                           <Badge variant="secondary" data-testid="unpublished-changes-badge">
                             Unpublished changes
@@ -254,7 +292,7 @@ export default function HospitalFormsSettingsPage() {
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
-                          <button className="p-1 rounded hover:bg-surface-container-high">
+                          <button aria-label={`More actions for ${f.name}`} className="p-1 rounded hover:bg-surface-container-high">
                             <MoreVertical className="h-4 w-4" />
                           </button>
                         }
@@ -272,6 +310,10 @@ export default function HospitalFormsSettingsPage() {
                           <Eye className="h-3.5 w-3.5 mr-2" />
                           Preview
                         </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOtConsent(f)}>
+                          <FileSignature className="h-3.5 w-3.5 mr-2" />
+                          {f.isOtConsent ? 'Stop using as OT consent form' : 'Use as OT consent form'}
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => setArchiveTarget(f)}
                           className="text-destructive focus:text-destructive"
@@ -286,6 +328,16 @@ export default function HospitalFormsSettingsPage() {
                 })}
               </ul>
             )}
+          </div>
+        </TabsContent>
+
+        {/* ─── Submissions (gap 036) ──────────────────── */}
+        <TabsContent value="submissions" className="mt-3">
+          <div className="bg-surface-container-lowest rounded-xl shadow-sanctuary p-4">
+            <SubmissionsInbox
+              forms={[...(active.data?.data ?? []), ...(archived.data?.data ?? [])]}
+              onShowForms={() => setTab('active')}
+            />
           </div>
         </TabsContent>
 

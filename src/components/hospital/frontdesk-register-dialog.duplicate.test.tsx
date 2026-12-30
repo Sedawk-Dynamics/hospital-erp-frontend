@@ -63,11 +63,15 @@ function renderDialog() {
   );
 }
 
-/** Fill the three fields the form requires — gender already defaults to male. */
+/**
+ * Fill what the form requires — gender already defaults to male — and record
+ * the patient's consent, which a full registration needs (item 025).
+ */
 async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/first name/i), 'Dup');
   await user.type(screen.getByLabelText(/last name/i), 'Probe');
   await user.type(screen.getByLabelText(/phone/i), '9555444333');
+  await user.click(screen.getByRole('checkbox', { name: /^consent/i }));
   await user.click(screen.getByRole('button', { name: /register patient/i }));
 }
 

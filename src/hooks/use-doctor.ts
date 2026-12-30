@@ -1012,7 +1012,7 @@ export interface DoctorOTRequest {
   surgeryName: string;
   surgeryType?: string;
   speciality?: string;
-  otName?: string;
+  ot?: { id: string; name: string } | null;
   surgeonId?: string;
   surgeon?: {
     id: string;
@@ -1048,6 +1048,10 @@ export interface DoctorOTRequest {
   doctorResponse?: 'accepted' | 'rejected' | null;
   doctorResponseNote?: string | null;
   rescheduleCount?: number;
+  /** The patient's latest signed decision; null when not taken yet. */
+  consent?: import('@/hooks/use-ot-consent').OtConsentSummary | null;
+  /** The latest anaesthesia check; null when none is submitted. */
+  anaesthesia?: import('@/hooks/use-ot-anaesthesia').AnaesthesiaSummary | null;
   createdAt: string;
   updatedAt: string;
 }
