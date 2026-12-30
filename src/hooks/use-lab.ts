@@ -115,6 +115,9 @@ export interface LabOrder {
   visitId?: string;
   isThirdParty?: boolean;
   thirdPartyLabName?: string | null;
+  /** Item 054: the partner lab it was sent to; null on older hand-typed outsourced orders. */
+  partnerLabId?: string | null;
+  outsourcedAt?: string | null;
   tests?: { id: string; name: string; code?: string; category?: string; price?: number }[];
   labOrderItems?: Array<{
     id: string;

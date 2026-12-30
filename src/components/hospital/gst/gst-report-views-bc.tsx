@@ -168,8 +168,16 @@ export function ItcSummaryView({ q }: { q: Q }) {
   const purchases = R.usePurchaseRegister(q, d.focus != null);
   if (isLoading) return <Loading />;
   const t = data?.totals;
+  // The headline is the tax paid on purchases — gross. What is actually
+  // available comes after blocked credit and goods returned, which the ladder
+  // below and B-3 / GSTR-3B show; calling the gross "available" contradicted them.
+  const returned = data?.ladder?.find((r) => r.key === 'returned')?.amount ?? 0;
   const stats = [
-    { label: 'Credit available', value: money(t?.taxAmount), hint: 'BEFORE the Rule 42 reversal' },
+    {
+      label: 'Credit on purchases',
+      value: money(t?.taxAmount),
+      hint: returned ? `BEFORE ${money(returned)} returned / written off and the Rule 42 reversal` : 'BEFORE the Rule 42 reversal',
+    },
     { label: 'CGST', value: money(t?.cgstAmount) },
     { label: 'SGST', value: money(t?.sgstAmount) },
     { label: 'IGST', value: money(t?.igstAmount) },
@@ -193,7 +201,7 @@ export function ItcSummaryView({ q }: { q: Q }) {
   const pr = purchases.data?.rows ?? [];
   const po = (sum: (r: PurchaseRow) => number) => ({ sum, loading: purchases.isLoading });
   const itcDrills: Record<string, ReactNode> = {
-    'Credit available': d.lines('Credit available', purchaseLineCols, pr, po((r) => r.taxAmount)),
+    'Credit on purchases': d.lines('Credit on purchases', purchaseLineCols, pr, po((r) => r.taxAmount)),
     CGST: d.lines('CGST', purchaseLineCols, pr.filter((r) => Number(r.cgstAmount) !== 0), po((r) => r.cgstAmount)),
     SGST: d.lines('SGST', purchaseLineCols, pr.filter((r) => Number(r.sgstAmount) !== 0), po((r) => r.sgstAmount)),
     IGST: d.lines('IGST', purchaseLineCols, pr.filter((r) => Number(r.igstAmount) !== 0), po((r) => r.igstAmount)),
@@ -278,11 +286,17 @@ export function ItcReversalView({ q }: { q: Q }) {
     { key: 'amount', label: 'Amount', align: 'right', cell: (r) => plain(r.amount), csv: (r) => r.amount },
     { key: 'source', label: 'Where it comes from', cell: (r) => <span className="text-xs text-muted-foreground">{r.source}</span>, csv: (r) => r.source },
   ];
+  // What came off T before the credit was available: blocked (T3) and returned (R).
+  const takenOff = [
+    data?.blockedCredit?.total ? `${money(data.blockedCredit.total)} blocked` : null,
+    data?.returnedCredit?.total ? `${money(data.returnedCredit.total)} returned / written off` : null,
+  ].filter(Boolean);
+  const availableHint = takenOff.length ? `after ${takenOff.join(' and ')}` : undefined;
   const reversalDrills: Record<string, ReactNode> = {
     'Credit available': d.lines(
       'Credit available', purchaseLineCols,
       (purchases.data?.rows ?? []).filter((r) => (r.itcEligibility ?? 'eligible') === 'eligible'),
-      { sum: (r) => r.taxAmount, loading: purchases.isLoading, note: 'eligible purchases only' },
+      { sum: (r) => r.taxAmount, loading: purchases.isLoading, note: data?.returnedCredit?.total ? 'eligible purchases only — before goods returned or written off (step R)' : 'eligible purchases only' },
     ),
     'Credit REVERSED': d.lines('Credit REVERSED', workCols, working),
     'Credit kept': d.lines('Credit kept', workCols, working),
@@ -292,7 +306,7 @@ export function ItcReversalView({ q }: { q: Q }) {
       {/* Gap 282: 'Exempt ratio' is a ratio, read from the A-7 turnover — no drill. */}
       <StatStrip
         stats={d.wire([
-          { label: 'Credit available', value: money(data?.creditAvailable), hint: data?.blockedCredit?.total ? `after ${money(data.blockedCredit.total)} blocked` : undefined },
+          { label: 'Credit available', value: money(data?.creditAvailable), hint: availableHint },
           { label: 'Exempt ratio', value: pct(data?.exemptRatioPercent), hint: 'E ÷ F' },
           { label: 'Credit REVERSED', value: money(data?.reversal.total), tone: 'bad' },
           { label: 'Credit kept', value: money(data?.netCreditAvailable), tone: 'good' },
@@ -303,6 +317,13 @@ export function ItcReversalView({ q }: { q: Q }) {
         <ExportButton {...exportAll('gst-itc-reversal', workCols, working, q)} disabled={!working.length} />
       </div>
       <ReportTable columns={workCols} rows={working} />
+      {(data?.creditToPayBack ?? 0) > 0 ? (
+        <ReportNotes
+          notes={[
+            `More credit goes back this period than it gave: ${money(data?.creditToPayBack)} (step X) is owed. GSTR-3B (A-9) adds it to the tax payable on the heads it came from.`,
+          ]}
+        />
+      ) : null}
       {(data?.blockedCredit?.fromSuppliersWithoutGstin ?? 0) > 0 ? (
         <ReportNotes
           notes={[
@@ -405,6 +426,20 @@ const fromExpired = (b: ExpiredBatchRow): ReversalLine => ({
   sgstAmount: b.sgstAmount ?? 0, igstAmount: b.igstAmount ?? 0, taxToReverse: b.taxToReverse,
 });
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/**
+ * Rows that are listed but give nothing back — a rejected return, or goods
+ * whose credit was blocked when bought — are left out of every total, exactly
+ * as the server leaves them out of the figure B-3 takes off the credit.
+ */
+const counted = <T extends { notCounted?: string | null }>(list: T[]) => list.filter((x) => !x.notCounted);
+const NOT_COUNTED: Record<string, string> = {
+  rejected: 'not reversed — return rejected',
+  credit_not_taken: 'not reversed — no credit was taken',
+};
+const taxToReverseCell = (r: { notCounted?: string | null; taxToReverse: number }) =>
+  r.notCounted ? <span className="text-xs text-muted-foreground">{NOT_COUNTED[r.notCounted] ?? 'not reversed'}</span> : plain(r.taxToReverse);
+const taxToReverseCsv = (r: { notCounted?: string | null; taxToReverse: number }) =>
+  r.notCounted ? NOT_COUNTED[r.notCounted] ?? 'not reversed' : r.taxToReverse;
 type HeadRow = { taxableValue?: number; value?: number; cgstAmount?: number; sgstAmount?: number; igstAmount?: number; taxToReverse: number };
 function sumHeads(rows: HeadRow[]) {
   const s = (f: (r: HeadRow) => number | undefined) => round2(rows.reduce((t, r) => t + Number(f(r) ?? 0), 0));
@@ -443,12 +478,13 @@ export function PurchaseReturnsView({ q }: { q: Q }) {
     { key: 'rate', label: 'GST %', align: 'right', cell: (r) => r.gstRatePercent ?? '—', csv: (r) => r.gstRatePercent ?? '' },
     // Gap 273: the CGST / SGST / IGST split taken from the purchase.
     ...headCols<ReturnRow>(),
-    { key: 't', label: 'Tax to reverse', align: 'right', cell: (r) => plain(r.taxToReverse), csv: (r) => r.taxToReverse },
+    { key: 't', label: 'Tax to reverse', align: 'right', cell: taxToReverseCell, csv: taxToReverseCsv },
   ];
-  const rt = sumHeads(rows);
+  const liveRows = counted(rows);
+  const rt = sumHeads(liveRows);
   const returnTotal = {
     returnId: TOTAL_ROW_ID, date: '', supplierName: 'TOTAL', drugName: '', batchNumber: '',
-    quantity: rows.reduce((t, r) => t + r.quantity, 0), reason: null, supplierCreditNoteNumber: '',
+    quantity: liveRows.reduce((t, r) => t + r.quantity, 0), reason: null, supplierCreditNoteNumber: '',
     supplierCreditAmount: null, purchaseInvoiceNumber: '', taxableValue: rt.value, gstRatePercent: null,
     cgstAmount: rt.cgstAmount, sgstAmount: rt.sgstAmount, igstAmount: rt.igstAmount, taxToReverse: rt.taxToReverse,
   } as ReturnRow;
@@ -464,12 +500,13 @@ export function PurchaseReturnsView({ q }: { q: Q }) {
     { key: 'v', label: 'Value written off', align: 'right', cell: (r) => plain(r.taxableValue), csv: (r) => r.taxableValue },
     { key: 'rate', label: 'GST %', align: 'right', cell: (r) => r.gstRatePercent ?? '—', csv: (r) => r.gstRatePercent ?? '' },
     ...headCols<WriteOffRow>(),
-    { key: 't', label: 'Tax to reverse', align: 'right', cell: (r) => plain(r.taxToReverse), csv: (r) => r.taxToReverse },
+    { key: 't', label: 'Tax to reverse', align: 'right', cell: taxToReverseCell, csv: taxToReverseCsv },
   ];
-  const wt = sumHeads(writeOffs);
+  const liveWriteOffs = counted(writeOffs);
+  const wt = sumHeads(liveWriteOffs);
   const woTotal = {
     writeOffId: TOTAL_ROW_ID, date: '', writeOffType: 'TOTAL', drugName: '', batchNumber: '',
-    quantity: writeOffs.reduce((t, r) => t + r.quantity, 0), reason: '', purchaseInvoiceNumber: '',
+    quantity: liveWriteOffs.reduce((t, r) => t + r.quantity, 0), reason: '', purchaseInvoiceNumber: '',
     taxableValue: wt.value, gstRatePercent: null, cgstAmount: wt.cgstAmount, sgstAmount: wt.sgstAmount,
     igstAmount: wt.igstAmount, taxToReverse: wt.taxToReverse,
   } as WriteOffRow;
@@ -484,30 +521,31 @@ export function PurchaseReturnsView({ q }: { q: Q }) {
     { key: 'v', label: 'Value', align: 'right', cell: (r) => plain(r.taxableValue), csv: (r) => r.taxableValue },
     { key: 'rate', label: 'GST %', align: 'right', cell: (r) => r.gstRatePercent ?? '—', csv: (r) => r.gstRatePercent ?? '' },
     ...headCols<ExpiredBatchRow>(),
-    { key: 't', label: 'Tax to reverse', align: 'right', cell: (r) => plain(r.taxToReverse), csv: (r) => r.taxToReverse },
+    { key: 't', label: 'Tax to reverse', align: 'right', cell: taxToReverseCell, csv: taxToReverseCsv },
   ];
-  const et = sumHeads(expiredBatches);
+  const liveExpired = counted(expiredBatches);
+  const et = sumHeads(liveExpired);
   const exTotal = {
     batchId: TOTAL_ROW_ID, date: null, drugName: '', supplierName: '', batchNumber: '', expiryDate: null,
-    quantity: expiredBatches.reduce((t, r) => t + r.quantity, 0), purchaseInvoiceNumber: '', taxableValue: et.value,
+    quantity: liveExpired.reduce((t, r) => t + r.quantity, 0), purchaseInvoiceNumber: '', taxableValue: et.value,
     gstRatePercent: null, cgstAmount: et.cgstAmount, sgstAmount: et.sgstAmount, igstAmount: et.igstAmount,
     taxToReverse: et.taxToReverse,
   } as ExpiredBatchRow;
 
   // Every reversal in one list, for the combined headline (gap 273).
-  const allLines = [...rows.map(fromReturn), ...writeOffs.map(fromWriteOff), ...expiredBatches.map(fromExpired)];
+  const allLines = [...liveRows.map(fromReturn), ...liveWriteOffs.map(fromWriteOff), ...liveExpired.map(fromExpired)];
   const all = sumHeads(allLines);
   const totals = data?.totals;
   const totalTax = totals?.totalTaxToReverse ?? all.taxToReverse;
 
   // The lines behind each headline (gap 282). Each list sums to its figure.
   const drills: Record<string, { lines?: ReversalLine[]; expiry?: ExpiryRow[] }> = {
-    Returns: { lines: rows.map(fromReturn) },
-    'Value returned': { lines: rows.map(fromReturn) },
-    'Returns — tax to reverse': { lines: rows.map(fromReturn) },
-    'No credit note': { lines: rows.filter((r) => !r.supplierCreditNoteNumber).map(fromReturn) },
-    'Pharmacy write-offs': { lines: writeOffs.map(fromWriteOff) },
-    'Expired on shelf': { lines: expiredBatches.map(fromExpired) },
+    Returns: { lines: liveRows.map(fromReturn) },
+    'Value returned': { lines: liveRows.map(fromReturn) },
+    'Returns — tax to reverse': { lines: liveRows.map(fromReturn) },
+    'No credit note': { lines: liveRows.filter((r) => !r.supplierCreditNoteNumber).map(fromReturn) },
+    'Pharmacy write-offs': { lines: liveWriteOffs.map(fromWriteOff) },
+    'Expired on shelf': { lines: liveExpired.map(fromExpired) },
     'Total tax to reverse': { lines: allLines },
     CGST: { lines: allLines.filter((l) => l.cgstAmount !== 0) },
     SGST: { lines: allLines.filter((l) => l.sgstAmount !== 0) },
@@ -516,7 +554,7 @@ export function PurchaseReturnsView({ q }: { q: Q }) {
   };
   const pick = (label: string) => setFocus(focus === label ? null : label);
   const base: Stat[] = [
-    { label: 'Returns', value: String(totals?.returns ?? rows.length) },
+    { label: 'Returns', value: String(totals?.returns ?? liveRows.length) },
     { label: 'Value returned', value: money(totals?.returnedValue ?? rt.value) },
     { label: 'Returns — tax to reverse', value: money(totals?.taxToReverse ?? rt.taxToReverse), tone: 'warn' },
     {
@@ -528,15 +566,15 @@ export function PurchaseReturnsView({ q }: { q: Q }) {
     {
       label: 'Pharmacy write-offs',
       value: money(totals?.pharmacyWriteOffTaxToReverse ?? wt.taxToReverse),
-      hint: `tax to reverse on ${writeOffs.length} damaged / expired write-off(s), value ${money(totals?.pharmacyWriteOffValue ?? wt.value)}`,
-      tone: writeOffs.length ? 'warn' : undefined,
+      hint: `tax to reverse on ${liveWriteOffs.length} damaged / expired write-off(s), value ${money(totals?.pharmacyWriteOffValue ?? wt.value)}`,
+      tone: liveWriteOffs.length ? 'warn' : undefined,
     },
     {
       label: 'Expired on shelf',
       value: money(totals?.expiredPharmacyTaxToReverse ?? et.taxToReverse),
-      hint: `tax to reverse on ${expiredBatches.length} expired pharmacy batch(es) still in stock`,
+      hint: `tax to reverse on ${liveExpired.length} expired pharmacy batch(es) still in stock`,
     },
-    { label: 'Total tax to reverse', value: money(totalTax), tone: 'warn', hint: 'returns + write-offs + expired stock' },
+    { label: 'Total tax to reverse', value: money(totalTax), tone: 'warn', hint: 'returns + write-offs + expired stock — taken off the credit in B-3' },
     { label: 'CGST', value: money(all.cgstAmount) },
     { label: 'SGST', value: money(all.sgstAmount) },
     { label: 'IGST', value: money(all.igstAmount) },
@@ -623,6 +661,13 @@ export function PurchaseReturnsView({ q }: { q: Q }) {
           disabled={!allLines.length}
         />
       </div>
+      {(totals?.returnsNotCounted ?? 0) + (totals?.writeOffsNotCounted ?? 0) > 0 ? (
+        <ReportNotes
+          notes={[
+            `${(totals?.returnsNotCounted ?? 0) + (totals?.writeOffsNotCounted ?? 0)} line(s) are listed but not reversed: a rejected return sent nothing back, and goods bought on blocked credit (B-1 T3, or a supplier without a valid GSTIN) had no credit taken to give back. They are left out of every total.`,
+          ]}
+        />
+      ) : null}
       <ReportNotes notes={data?.notes ?? []} />
     </div>
   );

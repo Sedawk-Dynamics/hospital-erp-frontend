@@ -9,7 +9,8 @@
 // arranges them.
 // ────────────────────────────────────────────────────────────────────────
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Inbox, ShieldCheck, UserX } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useLabRole } from '@/hooks/use-lab-role';
@@ -21,7 +22,21 @@ import {
   OutsourceTab,
 } from '@/components/laboratory/home/supervisor-tabs';
 
+// Item 054: other screens deep-link to a tab (`/laboratory?tab=outsource`),
+// e.g. the partner statement's empty state. A tab the role does not get is
+// ignored. useSearchParams needs a Suspense boundary for the production build.
+const SUPERVISOR_TABS = ['intake', 'awaiting-approval', 'technicians', 'outsource'];
+const ALL_TABS = ['worklist', 'results', 'completed', 'closed', ...SUPERVISOR_TABS];
+
 export default function LaboratoryHomePage() {
+  return (
+    <Suspense fallback={null}>
+      <LaboratoryHome />
+    </Suspense>
+  );
+}
+
+function LaboratoryHome() {
   // Nine tabs were shown to everyone, in no particular order, and three of them
   // were views of the same table. Each role now gets the surface it works from:
   //
@@ -33,7 +48,12 @@ export default function LaboratoryHomePage() {
   // on (accept/approve) were already 403 on the server and merely looked
   // available.
   const { isSupervisor } = useLabRole();
-  const [tab, setTab] = useState(isSupervisor ? 'intake' : 'worklist');
+  const wanted = useSearchParams().get('tab');
+  const [tab, setTab] = useState(() =>
+    wanted && ALL_TABS.includes(wanted) && (isSupervisor || !SUPERVISOR_TABS.includes(wanted))
+      ? wanted
+      : isSupervisor ? 'intake' : 'worklist',
+  );
   // Set by the Overdue card and the Overdue panel so the number and the list
   // are one click apart rather than a page apart.
   const [seedOverdue, setSeedOverdue] = useState(false);

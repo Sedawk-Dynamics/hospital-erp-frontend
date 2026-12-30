@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { Search, FileText, RefreshCw, Download, BarChart3, Clock, TrendingUp, AlertCircle, Edit3, Eye, Upload, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -39,18 +40,21 @@ const reportCategories = [
   {
     title: 'Test Volume Report',
     description: 'Summary of tests conducted over a period, grouped by test type.',
+    href: '/laboratory/reports/test-volume',
     icon: BarChart3,
     color: 'text-blue-600 bg-blue-50',
   },
   {
     title: 'TAT Report',
     description: 'Turnaround time analysis for sample collection to result delivery.',
+    href: '/laboratory/reports/tat',
     icon: Clock,
     color: 'text-amber-600 bg-amber-50',
   },
   {
     title: 'Revenue Report',
     description: 'Financial summary of lab billing, collections, and outstanding amounts.',
+    href: '/laboratory/reports/revenue',
     icon: TrendingUp,
     color: 'text-green-600 bg-green-50',
   },
@@ -205,10 +209,11 @@ function LabReportsPageInner() {
           {reportCategories.map((category) => {
             const Icon = category.icon;
             return (
-              <button
+              // Item 054: these toasted "Coming soon"; each now opens its report.
+              <Link
                 key={category.title}
-                className="bg-surface-container-lowest rounded-xl shadow-sanctuary p-6 text-left hover:shadow-lg transition-shadow group"
-                onClick={() => toast.info(`${category.title} - Coming soon`)}
+                href={category.href}
+                className="block bg-surface-container-lowest rounded-xl shadow-sanctuary p-6 text-left hover:shadow-lg transition-shadow group"
               >
                 <div className={cn('inline-flex rounded-lg p-2 mb-3', category.color)}>
                   <Icon className="h-5 w-5" />
@@ -219,7 +224,7 @@ function LabReportsPageInner() {
                 <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
                   {category.description}
                 </p>
-              </button>
+              </Link>
             );
           })}
         </div>

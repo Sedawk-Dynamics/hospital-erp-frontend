@@ -76,6 +76,8 @@ const patientSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   zipCode: z.string().optional(),
+  // ABHA data-sharing consent (ABDM), optional and separate from the treatment consent.
+  consentDataSharing: z.boolean().optional(),
   relationship: z
     .enum(['self', 'spouse', 'child', 'parent', 'sibling', 'guardian', 'other'])
     .optional(),
@@ -691,6 +693,7 @@ export function FrontDeskRegisterDialog({
       payload.nationalId = data.nationalId.trim();
     }
     if (data.abhaNumber?.trim()) payload.abhaNumber = data.abhaNumber.trim();
+    if (data.consentDataSharing) payload.consentDataSharing = true;
     if (data.abhaAddress?.trim()) payload.abhaAddress = data.abhaAddress.trim();
     // ABHA enrollment consent captured in the Link-ABHA flow (ABDM v1.4).
     if (abhaConsentAt) payload.abhaConsent = { version: '1.4', agreedAt: abhaConsentAt };
@@ -1742,6 +1745,15 @@ export function FrontDeskRegisterDialog({
                         )}
                       </div>
                     )}
+                    {/* ABHA data sharing (ABDM) — separate from treatment consent, and optional. */}
+                    <label className="flex cursor-pointer items-start gap-3 pl-7 text-xs text-on-surface-variant">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+                        {...register('consentDataSharing')}
+                      />
+                      <span>The patient also agrees to share their records through ABHA (optional).</span>
+                    </label>
                     {patientErrors.consentGiven && (
                       <p className="pl-7 text-xs text-destructive">{patientErrors.consentGiven.message}</p>
                     )}

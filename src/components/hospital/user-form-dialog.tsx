@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/select';
 import { useQuery } from '@tanstack/react-query';
 import { Link2 } from 'lucide-react';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiClient } from '@/lib/api';
 import { useLinkedAccount, type UserListItem, type RoleOption } from '@/hooks/use-users';
 import { useDebounce } from '@/hooks/use-debounce';
 import { formatRoleName, staffRoles } from '@/lib/utils';

@@ -108,6 +108,8 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       // staff/outsource/test-catalog management, financials, analytics).
       { label: 'Reports', href: '/laboratory/reports', icon: BarChart3, restrictTo: ['lab_supervisor', 'pathologist'] },
       { label: 'Billing', href: '/laboratory/billing', icon: Receipt, restrictTo: ['lab_supervisor', 'pathologist'] },
+      // Item 054: outside labs, their agreed prices and the monthly settlement.
+      { label: 'Partner labs', href: '/laboratory/partners', icon: Building2, restrictTo: ['lab_supervisor', 'pathologist'] },
       { label: 'Settings', href: '/laboratory/settings', icon: Settings, restrictTo: ['lab_supervisor', 'pathologist'] },
     ],
   },
