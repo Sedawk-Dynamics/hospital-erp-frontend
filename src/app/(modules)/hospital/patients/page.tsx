@@ -464,18 +464,17 @@ function AbhaFetchCell({ patient, onRequest, onFetch, onView }: { patient: Patie
     if (fetchStatus?.received) {
       return (
         <span className="inline-flex items-center gap-1.5">
-          <Button size="sm" variant="outline" onClick={() => onView?.()} title="View the health records fetched from ABHA" className="bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-300 border-indigo-400/40">
-            <Eye className="size-3.5" />
-            <span className="text-xs">View ABHA Records</span>
-          </Button>
+  
           <Button size="sm" variant="outline" onClick={() => onFetch?.()} title="Request the latest records from ABHA again" className="bg-amber-500/15 hover:bg-amber-500/30 text-amber-700 dark:text-amber-400 border-amber-400/40">
             <RotateCw className="size-3.5" />
-            <span className="text-xs">Refresh</span>
+            <span className="text-xs">Pull again</span>
           </Button>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" title="Records have been fetched from ABHA">
+            <BadgeCheck className="size-4.5" />
+          </span>
         </span>
       );
     }
-    // consent granted, waiting on / ready to pull the data
     return (
       <Button size="sm" onClick={() => onFetch?.()} variant="outline" className="bg-violet-500/15 hover:bg-violet-500/30 text-violet-700 dark:text-violet-300 border-violet-400/40" title="Consent granted — pull the records it covers">
         {fetchStatus?.status === 'REQUESTED' ? <Loader2 className="size-3.5 animate-spin" /> : <BadgeCheck className="size-3.5" />}

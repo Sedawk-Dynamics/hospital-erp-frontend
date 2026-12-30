@@ -24,6 +24,8 @@ import {
 import { useInsurers } from '@/hooks/use-insurance';
 
 import {
+  Dialog,
+  DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -53,6 +55,7 @@ import type { Patient, Appointment, DoctorProfile } from '@/types';
 import { EmergencyIntakeDialog, type EmergencyIntakeDetails } from './emergency-intake-dialog';
 import { CreateAbhaDialog } from './abha/create-abha-dialog';
 import type { AbdmM1Response } from '@/hooks/use-abdm';
+import { VerifyAbhaDialog } from './abha/verify-abha-dialog';
 
 // ============================================================
 // Schemas
@@ -317,7 +320,7 @@ export function FrontDeskRegisterDialog({
   // existing ABHA before registering. Wiring comes in a later step.
   const [abhaLookup, setAbhaLookup] = useState('');
   // Which content step 0 shows: the register form, or the create-ABHA flow.
-  const [view, setView] = useState<'register' | 'create-abha'>('register');
+  const [view, setView] = useState<'register' | 'create-abha' | 'select-abha' | 'verify-abha'>('register');
   // When the ABHA consent was given in the link flow, persisted at register.
   const [abhaConsentAt, setAbhaConsentAt] = useState<string | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
@@ -975,6 +978,42 @@ export function FrontDeskRegisterDialog({
     setView('register');
   };
 
+
+  const handleProfile = (data: AbdmM1Response) => {
+    const a = data as {
+      firstName?: string; lastName?: string; name?: string; gender?: string;
+      dayOfBirth?: string; monthOfBirth?: string; yearOfBirth?: string;
+      mobile?: string; address?: string; pincode?: string;
+      districtName?: string; stateName?: string;
+      ABHANumber?: string; preferredAbhaAddress?: string;
+    };
+
+    if (a.firstName) setPatientValue('firstName', a.firstName);
+    if (a.lastName) setPatientValue('lastName', a.lastName);
+    if (!a.firstName && a.name) {
+      const [first, ...rest] = a.name.trim().split(/\s+/);
+      if (first) setPatientValue('firstName', first);
+      if (rest.length) setPatientValue('lastName', rest.join(' '));
+    }
+    if (a.gender) {
+      setPatientValue('gender', a.gender === 'M' ? 'male' : a.gender === 'F' ? 'female' : 'other');
+    }
+    // Profile DOB comes split; the date input needs YYYY-MM-DD.
+    if (a.yearOfBirth && a.monthOfBirth && a.dayOfBirth) {
+      setPatientValue('dateOfBirth', `${a.yearOfBirth}-${a.monthOfBirth.padStart(2, '0')}-${a.dayOfBirth.padStart(2, '0')}`);
+    }
+    // Profile mobile may be masked (e.g. ******0903) — only prefill a real number.
+    if (a.mobile && !a.mobile.includes('*')) setPatientValue('phone', a.mobile);
+    if (a.address) setPatientValue('address', a.address);
+    if (a.pincode) setPatientValue('zipCode', a.pincode);
+    if (a.districtName) setPatientValue('city', a.districtName);
+    if (a.stateName) setPatientValue('state', a.stateName);
+    if (a.ABHANumber) setPatientValue('abhaNumber', a.ABHANumber);
+    if (a.preferredAbhaAddress) setPatientValue('abhaAddress', a.preferredAbhaAddress);
+
+    setView('register');
+  }
+
   return (
     <>
     <PanelShell presentation={presentation} open={open} onOpenChange={onOpenChange}>
@@ -1277,7 +1316,7 @@ export function FrontDeskRegisterDialog({
                         <Button
                           type="button"
                           className="w-full"
-                          onClick={() => setView('create-abha')}
+                          onClick={() => setView('select-abha')}
                         >
                           Link ABHA
                         </Button>
@@ -2170,12 +2209,91 @@ export function FrontDeskRegisterDialog({
       onSave={(details) => setEmergencyDetails(details)}
     />
 
+    <SelectAbhaDialog
+      open={view === 'select-abha'}
+      onOpenChange={(o) => setView(o ? 'select-abha' : 'register')}
+      onCreate={() => setView('create-abha')}
+      onVerify={() => setView('verify-abha')}
+    />
+
     <CreateAbhaDialog
       onProfile={handleAbhaAccountData}
       open={view === 'create-abha'}
       onOpenChange={(o) => setView(o ? 'create-abha' : 'register')}
     />
+
+    <VerifyAbhaDialog
+      onProfile={handleProfile}
+        open={view === 'verify-abha'}
+        onOpenChange={(o) => setView(o ? 'verify-abha' : 'register')}
+      />
     </>
+  );
+}
+
+// ── Select ABHA dialog: create new vs verify existing (inline) ──
+
+function SelectAbhaDialog({
+  open,
+  onOpenChange,
+  onCreate,
+  onVerify,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreate: () => void;
+  onVerify: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Link ABHA</DialogTitle>
+          <DialogDescription>
+            Create a new ABHA for this patient, or verify one they already have.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-3 sm:grid-cols-1">
+             <button
+            type="button"
+            onClick={onCreate}
+            className="flex flex-col items-start gap-2 rounded-lg border border-border bg-surface p-4 text-left transition hover:border-primary hover:bg-primary/5"
+          >
+            <div className='flex items-center justify-center gap-4'>
+              <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <UserPlus className="size-5" />
+            </span>
+            <div className='flex-col flex justify-center'>
+              <span className="font-medium">Create new ABHA</span>
+            <span className="text-xs text-on-surface-variant">
+              Register a brand-new ABHA using the patient&apos;s Aadhaar and an OTP.
+            </span>
+            </div>
+            </div>
+          </button>
+         
+
+          <button
+            type="button"
+            onClick={onVerify}
+            className="flex flex-col items-start gap-2 rounded-lg border border-border bg-surface p-4 text-left transition hover:border-primary hover:bg-primary/5"
+          >
+            <div className='flex items-center justify-center gap-4'>
+              <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Search className="size-5" />
+              </span>
+              <div className='flex-col flex justify-center'>
+                <span className="font-medium">Verify existing ABHA</span>
+                <span className="text-xs text-on-surface-variant">
+                  Link an ABHA the patient already has, by ABHA number or mobile number.
+                </span>
+              </div>
+            </div>
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
