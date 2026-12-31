@@ -26,6 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { toast } from 'sonner';
 import { toPng } from 'html-to-image';
 import { QRCodeSVG } from 'qrcode.react';
+import { selfRegistrationUrl } from '@/hooks/use-self-registration';
 import { on } from 'events';
 import { useQuery } from '@tanstack/react-query';
 import { useClinicStore } from '@/stores/clinic-store';
@@ -274,11 +275,13 @@ function OPHomeDashboard() {
         totalPages={appointmentsData?.meta?.totalPages ?? 1}
         total={appointmentsData?.meta?.total ?? 0}
         onPageChange={setPage}
+        showToken
       />
        <QRDialog
         open={open}
         onOpenChange={setOpen}
-        text={`https://trms-frontend-dev-agcqh8-fc1e92-82-29-166-148.traefik.me/register?tenantSlug=${hospital?.slug}`}
+        // Item 025: the QR opens the hospital's own self-registration form.
+        text={hospital?.slug ? selfRegistrationUrl(hospital.slug) : ''}
         hospitalName={hospital?.name}
       />
 
@@ -336,8 +339,8 @@ const QRDialog = ({
           <DialogTitle>Hospital QR Code</DialogTitle>
           <DialogDescription>
             {hospitalName
-              ? `Scan to open ${hospitalName}.`
-              : 'Scan this code to open the hospital.'}
+              ? `New patients scan this to register at ${hospitalName}.`
+              : 'New patients scan this to register.'}
           </DialogDescription>
         </DialogHeader>
 

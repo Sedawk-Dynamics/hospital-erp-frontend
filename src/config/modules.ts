@@ -1,6 +1,7 @@
 import {
   Building2,
   ConciergeBell,
+  ListOrdered,
   FileSpreadsheet,
   FlaskConical,
   ScanLine,
@@ -82,14 +83,24 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleConfig> = {
       // The front desk also gets it as their Home; the cashier and the hospital
       // admin reach it here (admin roles always pass restrictTo).
       { label: 'Front Desk', href: '/hospital/front-desk', icon: ConciergeBell, restrictTo: ['front_desk', 'cashier'] },
+      // Item 024: run the OPD token line (call next, skip, recall, no-show).
+      // Only roles that may run it (appointments:update); the cashier and
+      // nurse admin cannot, so the page would only show buttons that fail.
+      // Admins and the Hospital Manager always pass restrictTo.
+      { label: 'OPD Queue', href: '/hospital/queue', icon: ListOrdered, restrictTo: ['front_desk', 'nurse'] },
       { label: 'Hospital Billing', href: '/hospital/billing', icon: Receipt },
       { label: 'Billing Transaction', href: '/hospital/transactions', icon: ArrowLeftRight },
-      { label: 'Reports', href: '/hospital/reports', icon: BarChart3 },
+      // Item 224: the Hospital Admin and Hospital Manager only (they always pass
+      // restrictTo); cashier, front desk and other staff do not see Reports.
+      { label: 'Reports', href: '/hospital/reports', icon: BarChart3, restrictTo: ['admin', 'hospital_manager', 'super_admin'] },
       // The accounts/GST team owns these; the endpoints are gated on
       // billing:approve, which is why the entry is not shown to a doctor.
-      { label: 'GST Reports', href: '/hospital/gst-reports', icon: FileSpreadsheet, restrictTo: ['admin', 'hospital_manager', 'super_admin', 'billing_admin', 'insurance_staff', 'front_desk'] },
+      // Item 224: the Hospital Admin and Hospital Manager only.
+      { label: 'GST Reports', href: '/hospital/gst-reports', icon: FileSpreadsheet, restrictTo: ['admin', 'hospital_manager', 'super_admin'] },
       // #262: Finance has no inventory module, so it gets the same screen here.
-      { label: 'Retired GST rates', href: '/hospital/retired-gst', icon: Percent, restrictTo: ['billing_admin'] },
+      // Item 224: the Hospital Admin and Hospital Manager only (the Inventory
+      // module keeps its own copy for the pharmacy admin and inventory manager).
+      { label: 'Retired GST rates', href: '/hospital/retired-gst', icon: Percent, restrictTo: ['admin', 'hospital_manager', 'super_admin'] },
       { label: 'Settings', href: '/hospital/settings', icon: Settings },
       { label: 'PDF Builder', href: '/hospital/pdf-builder', icon: FileText, restrictTo: ['admin', 'hospital_manager', 'super_admin'] },
       { label: 'Dashboard', href: '/hospital/dashboard', icon: LayoutDashboard },

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { usePermissions } from '@/hooks/use-permissions';
-import { Building2, UserCog, Wrench, Layout, ChevronRight, ShieldCheck } from 'lucide-react';
+import { Building2, UserCog, Wrench, Layout, ChevronRight, ShieldCheck, Smartphone } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 interface SettingsGroup {
@@ -37,6 +37,7 @@ const settingsGroups: SettingsGroup[] = [
       { label: 'User Access Configuration', href: '/hospital/settings/users' },
       { label: 'Doctor Schedules & Fees', href: '/hospital/settings/doctor-schedules' },
       { label: 'Doctor Leave Requests', href: '/hr/leaves' },
+      { label: 'Staff Notices', href: '/hospital/settings/staff-notices' },
     ],
   },
   {
@@ -46,6 +47,7 @@ const settingsGroups: SettingsGroup[] = [
       { label: 'Service Master Configuration', href: '/hospital/settings/services' },
       { label: 'Registration Fee', href: '/hospital/settings/registration-fee' },
       { label: 'Follow-up Rules', href: '/hospital/settings/follow-up-rules' },
+      { label: 'Promo Campaigns', href: '/hospital/settings/campaigns' },
       { label: 'GST Registration', href: '/hospital/settings/gst' },
       // Where the auditor maps each service to a SAC code and signs it off.
       // Until a tariff is approved its own rate is not used, so this is not
@@ -62,6 +64,12 @@ const settingsGroups: SettingsGroup[] = [
       // are built; form templates live under Patient Forms → Templates.
       { label: 'Card Layout Configuration', href: '#', comingSoon: true },
     ],
+  },
+  {
+    // Item 025: the QR self-registration form (Hospital Admin and MRD).
+    title: 'Mobile App',
+    icon: Smartphone,
+    items: [{ label: 'Registration Form (QR self-registration)', href: '/hospital/settings/self-registration' }],
   },
   {
     title: 'Compliance & Audit',

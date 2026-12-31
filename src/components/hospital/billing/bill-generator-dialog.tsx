@@ -55,6 +55,9 @@ import { useAddIpCharge, useAdmissionLedger } from '@/hooks/use-ip-ledger';
 import { SurgeryCostCard } from '@/components/ot/surgery-cost-card';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiPost } from '@/lib/api';
+import { PromoCodePanel } from '@/components/hospital/billing/promo-code-panel';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useAllServiceTariffs, type ServiceTariff } from '@/hooks/use-service-tariffs';
 import { formatINR } from '@/lib/money';
 
 interface BackendBill {
@@ -514,7 +517,7 @@ function ComposeStep({
   }, [effectiveBillId, selectedRefs, pullCharges]);
 
   const handleAddManual = useCallback(
-    async (data: { description: string; quantity: number; unitPrice: number; discount: number }) => {
+    async (data: ManualLine) => {
       const admissionBillAcceptsCharges =
         !!admissionId && ['draft', 'pending', 'partially_paid'].includes(billTyped?.status ?? '');
       if (!effectiveBillId || (billTyped?.status !== 'draft' && !admissionBillAcceptsCharges)) {
@@ -528,11 +531,12 @@ function ComposeStep({
       try {
         if (admissionId) {
           await addIpCharge.mutateAsync({
-            category: 'other',
+            category: ipChargeCategory(data.serviceCategory),
             description: data.description,
             quantity: data.quantity,
             unitPrice: data.unitPrice,
             discount: data.discount,
+            ...(data.serviceTariffId ? { serviceTariffId: data.serviceTariffId } : {}),
           });
         } else {
           await addBillItem.mutateAsync({
@@ -542,6 +546,7 @@ function ComposeStep({
               quantity: data.quantity,
               unitPrice: data.unitPrice,
               discount: data.discount,
+              ...(data.serviceTariffId ? { serviceTariffId: data.serviceTariffId } : {}),
             },
           });
         }
@@ -736,6 +741,8 @@ function ComposeStep({
             onApply={handleSetDiscount}
             loading={setBillDiscount.isPending}
           />
+          {/* #096: offer code from a campaign, before the bill is paid. */}
+          <PromoCodePanel bill={billTyped ? { id: billTyped.id, status: billTyped.status } : null} />
           {/* G-4: optional B2B buyer — before finalize, the only time it can change the document. */}
           <BuyerGstinPanel bill={(billTyped as unknown as BillBuyerFields | undefined) ?? null} />
           {/* #265: an inpatient bill is always supplied here, so the exception is not offered on one. */}
@@ -1018,17 +1025,39 @@ function ChargesPanel({
 // Manual line add — for ad-hoc charges not in any other module
 // ────────────────────────────────────────────────────────────────────────
 
+export type ManualLine = {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  /** Set when the line was picked from the Service Master. */
+  serviceTariffId?: string;
+  serviceCategory?: string;
+};
+
+/** An IP charge takes a narrower set of categories than the Service Master has. */
+export function ipChargeCategory(category?: string): 'consultation' | 'procedure' | 'consumable' | 'room' | 'other' {
+  if (category === 'consultation' || category === 'procedure' || category === 'room') return category;
+  if (category === 'surgery') return 'procedure';
+  return 'other';
+}
+
 export function ManualLineForm({
   onAdd,
   loading,
   disabled = false,
   disabledReason,
 }: {
-  onAdd: (data: { description: string; quantity: number; unitPrice: number; discount: number }) => Promise<boolean>;
+  onAdd: (data: ManualLine) => Promise<boolean>;
   loading: boolean;
   disabled?: boolean;
   disabledReason?: string;
 }) {
+  // #096: a line picked from the Service Master is linked to it, so its GST,
+  // its category and offer codes for that service all recognise it. A typed
+  // line still works as before, with no link.
+  const { data: services } = useAllServiceTariffs({ isActive: true });
+  const [picked, setPicked] = useState<ServiceTariff | null>(null);
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState<number | ''>('');
@@ -1057,26 +1086,61 @@ export function ManualLineForm({
       quantity: Number(quantity),
       unitPrice: Number(unitPrice),
       discount: Number(discount) || 0,
+      ...(picked ? { serviceTariffId: picked.id, serviceCategory: String(picked.category) } : {}),
     });
     // Preserve what the user typed when the API refuses the line so they can
     // correct it and retry. Clearing on every resolved promise made a failed
     // add look successful while nothing appeared on the bill.
     if (!added) return;
+    setPicked(null);
     setDescription('');
     setQuantity(1);
     setUnitPrice('');
     setDiscount(0);
   };
 
+  const pick = (id: string | null) => {
+    const service = (services ?? []).find((t) => t.id === id) ?? null;
+    setPicked(service);
+    if (service) {
+      setDescription(service.serviceName);
+      setUnitPrice(Number(service.basePrice));
+    }
+  };
+
   return (
     <div className="rounded-xl border bg-surface-container-lowest p-3">
       <p className="font-label text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">
-        Add Manual Charge
+        Add Charge
       </p>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <SearchableSelect
+          className="min-w-64 flex-1"
+          size="sm"
+          options={(services ?? []).map((t) => ({
+            value: t.id,
+            label: t.serviceName,
+            hint: `${formatINR(Number(t.basePrice))}${t.serviceCode ? ` · ${t.serviceCode}` : ''}`,
+          }))}
+          value={picked?.id ?? null}
+          onChange={pick}
+          placeholder="Pick from Service Master"
+          searchPlaceholder="Search services and packages"
+          emptyText="No service matches. Type the line below instead."
+          clearable
+          disabled={disabled || loading}
+        />
+        {picked ? (
+          <span className="font-label text-[11px] text-emerald-700">Linked to the Service Master · GST and offer codes follow it</span>
+        ) : (
+          <span className="font-label text-[11px] text-on-surface-variant">or type a one-off line</span>
+        )}
+      </div>
       <div className="grid grid-cols-12 gap-2">
         <Input
           className="col-span-5"
           placeholder="Description (e.g. Dressing fee)"
+          aria-label="Charge description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           disabled={disabled || loading}

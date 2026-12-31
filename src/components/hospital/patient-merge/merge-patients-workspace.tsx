@@ -69,7 +69,7 @@ export function MergePatientsWorkspace({
   initialKeepId: string | null;
   initialMergeId: string | null;
 }) {
-  const { runsHospital } = usePermissions();
+  const { keepsRecords } = usePermissions();
   const [keepId, setKeepId] = useState<string | null>(initialKeepId);
   const [mergeId, setMergeId] = useState<string | null>(initialMergeId);
   const [done, setDone] = useState<MergeResult | null>(null);
@@ -83,13 +83,13 @@ export function MergePatientsWorkspace({
     window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
   }, [keepId, mergeId]);
 
-  if (!runsHospital()) {
+  if (!keepsRecords()) {
     return (
       <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
         <ShieldAlert className="mx-auto h-8 w-8 text-on-surface-variant/50" />
         <p className="text-sm text-on-surface-variant">
-          Only a Hospital Admin can merge patient records. If you think two records are the same person, tell your
-          Hospital Admin which MRNs they are.
+          Only a Hospital Admin or Medical Records (MRD) can merge patient records. If you think two records are the
+          same person, tell them which MRNs they are.
         </p>
         <BackToPatients />
       </div>

@@ -1,8 +1,9 @@
 'use client';
 
+import { usePermissions } from '@/hooks/use-permissions';
 import { DailyLiabilityView, Gstr9View, Gstr9cView } from '@/components/hospital/gst/gst-report-views-annual';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import { AlertTriangle, FileSpreadsheet, Info, Loader2 } from 'lucide-react';
+import { AlertTriangle, FileSpreadsheet, Info, Loader2, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -136,7 +137,24 @@ function shiftMonth(from: string, months: number) {
   return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
 }
 
+/**
+ * Item 224: GST reports are for the Hospital Admin and Hospital Manager only.
+ * The server refuses everyone else too; this keeps them off the page.
+ */
 export default function GstReportsPage() {
+  const { runsHospital } = usePermissions();
+  if (!runsHospital()) {
+    return (
+      <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+        <ShieldAlert className="mx-auto h-8 w-8 text-on-surface-variant/50" />
+        <p className="text-sm text-on-surface-variant">Only the Hospital Admin or Hospital Manager can open GST reports.</p>
+      </div>
+    );
+  }
+  return <GstReportsContent />;
+}
+
+function GstReportsContent() {
   const [period, setPeriod] = useState(defaultPeriod);
   const [selected, setSelected] = useState(ALL[0].ref);
   const [sixDigit, setSixDigit] = useState(false);

@@ -30,7 +30,7 @@ vi.mock('sonner', () => ({ toast }));
 
 let admin = true;
 vi.mock('@/hooks/use-permissions', () => ({
-  usePermissions: () => ({ runsHospital: () => admin, canAccess: () => false }),
+  usePermissions: () => ({ runsHospital: () => admin, keepsRecords: () => admin, canAccess: () => false }),
 }));
 
 import { MergePatientsWorkspace, effectiveChoices } from './merge-patients-workspace';
@@ -108,10 +108,10 @@ beforeEach(() => {
 });
 
 describe('MergePatientsWorkspace', () => {
-  it('is for Hospital Admins only', () => {
+  it('is for Hospital Admins and MRD only (item 025)', () => {
     admin = false;
     renderWorkspace('k1', 'd1');
-    expect(screen.getByText(/Only a Hospital Admin can merge patient records/)).toBeInTheDocument();
+    expect(screen.getByText(/Only a Hospital Admin or Medical Records \(MRD\) can merge patient records/)).toBeInTheDocument();
     expect(apiGet).not.toHaveBeenCalled();
   });
 
