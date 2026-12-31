@@ -332,6 +332,12 @@ export function PrescriptionPad({
     </span>
   );
 
+  // Ids of rows autosave created this session; declared here so doSubmit can
+  // depend on them and update (not duplicate) those rows at Finish.
+  const [ensuredVisitId, setEnsuredVisitId] = useState<string>();
+  const [ensuredProgressNoteId, setEnsuredProgressNoteId] = useState<string>();
+  const [ensuredPrescriptionId, setEnsuredPrescriptionId] = useState<string>();
+
   // ── Handle Submit ──
   const doSubmit = useCallback(async () => {
     try {
@@ -350,7 +356,7 @@ export function PrescriptionPad({
     } catch {
       // error is set in hook
     }
-  }, [submitConsultation, form, patientId, appointmentId, doctorProfileId, doctorUserId, editMode, clearDraft, onComplete]);
+  }, [submitConsultation, form, patientId, appointmentId, doctorProfileId, doctorUserId, editMode, ensuredVisitId, ensuredProgressNoteId, ensuredPrescriptionId, clearDraft, onComplete]);
 
   const handleFinish = useCallback(async () => {
     const valid = await form.trigger();
@@ -434,13 +440,10 @@ export function PrescriptionPad({
   const chiefcomplaintRef = useRef(watch('chiefComplaint'));
   const setChiefComplaint = useSetChiefComplaint();
   const createVisit = useCreateVisit();
-  const [ensuredVisitId, setEnsuredVisitId] = useState<string>();
   const creatingVisitRef = useRef(false);
   const examinationFindingRef = useRef(watch('generalExamination'))
   const createProgressNote = useCreateProgressNote();
   const updateProgressNote = useUpdateProgressNote();
-  const [ensuredProgressNoteId, setEnsuredProgressNoteId] = useState<string>();
-  const [ensuredPrescriptionId, setEnsuredPrescriptionId] = useState<string>();
   const creatingNoteRef = useRef(false);
   const investigationSummaryRef = useRef(watch('investigationsSummary'));
   const impressionRef = useRef(watch('impression'));
