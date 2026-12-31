@@ -570,6 +570,18 @@ export function ExportableTable<T>({
  * bill were raised between the two, and a drill-down that does not add up to
  * the total it came from is worse than none.
  */
+/** Window event the GST Reports page listens for to switch to another report. */
+export const OPEN_GST_REPORT_EVENT = 'gst-reports:open';
+
+/**
+ * Open another GST report on the same page, e.g. from a figure to the screen
+ * where its problem is fixed. The page owns which report is showing.
+ */
+export function openGstReport(ref: string) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<string>(OPEN_GST_REPORT_EVENT, { detail: ref }));
+}
+
 export function DrillThrough<T>({
   title,
   subtitle,
@@ -577,6 +589,7 @@ export function DrillThrough<T>({
   rows,
   open,
   onClose,
+  actions,
 }: {
   title: string;
   subtitle?: string;
@@ -584,6 +597,8 @@ export function DrillThrough<T>({
   rows: T[];
   open: boolean;
   onClose: () => void;
+  /** Extra buttons beside Export, e.g. a jump to the report that fixes these rows. */
+  actions?: ReactNode;
 }) {
   if (!open) return null;
   return (
@@ -594,6 +609,7 @@ export function DrillThrough<T>({
           {subtitle ? <p className="text-xs text-on-surface-variant">{subtitle}</p> : null}
         </div>
         <div className="flex items-center gap-1.5">
+          {actions}
           <ExportButton
             {...exportAll('drill-through', columns, rows, {})}
             disabled={!rows.length}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -26,7 +26,9 @@ import { AppointmentTable } from '@/components/hospital/appointment-table';
 import { FrontDeskWorkspace, toDeskPatient } from '@/components/hospital/front-desk/front-desk-workspace';
 import type { DeskPatient } from '@/hooks/use-front-desk';
 import { usePermissions } from '@/hooks/use-permissions';
-import type { Appointment } from '@/types';
+import type { Appointment, DoctorProfile } from '@/types';
+import { useDoctorsList } from '@/hooks/use-hospital';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClinicStore } from '@/stores/clinic-store';
 
 interface QueueAppointment {
@@ -78,6 +80,8 @@ const VIEW_MODES: { value: ViewMode; label: string }[] = [
 export function FrontDeskDashboard() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  // Item 024: one doctor's patients and tokens at a time (each doctor has their own line).
+  const [selectedDoctor, setSelectedDoctor] = useState('all');
   const [page, setPage] = useState(1);
   // The patient the desk is serving (item 028). Picked from the workspace
   // search or from a name in the queue.
@@ -103,11 +107,12 @@ export function FrontDeskDashboard() {
 
   const { data: queueData, isLoading: queueLoading, isError: queueError, refetch: refetchQueue } = useQuery({
     enabled: canSeeQueue,
-    queryKey: ['front-desk', 'queue', dateParams, search, statusFilter, page],
+    queryKey: ['front-desk', 'queue', dateParams, search, statusFilter, selectedDoctor, page],
     queryFn: async () => {
       const params: Record<string, unknown> = { ...dateParams, page, limit: 20 };
       if (search) params.search = search;
       if (statusFilter !== 'all') params.status = statusFilter;
+      if (selectedDoctor !== 'all') params.doctorId = selectedDoctor;
       const response = await apiGet<QueueAppointment[]>('/appointments', { params });
       return { data: response.data, meta: response.meta };
     },
@@ -139,6 +144,21 @@ export function FrontDeskDashboard() {
 
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
+    setPage(1);
+  }, []);
+
+  const { data: doctorsRaw } = useDoctorsList();
+  const doctors = useMemo(
+    () =>
+      (doctorsRaw || []).map((d: DoctorProfile) => ({
+        id: d.id || d.userId,
+        name: `Dr. ${d.user?.firstName || ''} ${d.user?.lastName || ''}`.trim(),
+      })),
+    [doctorsRaw],
+  );
+
+  const handleDoctorChange = useCallback((value: string | null) => {
+    setSelectedDoctor(value ?? 'all');
     setPage(1);
   }, []);
 
@@ -279,14 +299,31 @@ export function FrontDeskDashboard() {
             </button>
           ))}
         </div>
-        <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            placeholder="Search by name, phone, MRN..."
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            className="pl-9"
-          />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative w-full max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              placeholder="Search by name, phone, MRN..."
+              value={search}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Select value={selectedDoctor} onValueChange={handleDoctorChange}>
+            <SelectTrigger className="w-[220px]" aria-label="Doctor">
+              <SelectValue placeholder="All Doctors">
+                {(v: string) => (v === 'all' ? 'All Doctors' : (doctors.find((d) => d.id === v)?.name ?? 'All Doctors'))}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Doctors</SelectItem>
+              {doctors.map((doc) => (
+                <SelectItem key={doc.id} value={doc.id}>
+                  {doc.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

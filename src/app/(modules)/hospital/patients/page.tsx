@@ -79,9 +79,9 @@ export default function HospitalPatientsPage() {
   const [linkTarget, setLinkTarget] = useState<Patient | null>(null);
   const [requestData, setRequestData] = useState<Patient | null>(null);
 
-  const { runsHospital, canAccess } = usePermissions();
-  // Merging moves a person's whole record: the Hospital Admin's job (gap 031).
-  const canMerge = runsHospital();
+  const { runsHospital, keepsRecords, canAccess } = usePermissions();
+  // Merging moves a person's whole record: the Hospital Admin's or MRD's job (gap 031, item 025).
+  const canMerge = keepsRecords();
   const canRegister = runsHospital() || canAccess('patients', 'create');
   const searching = search.trim().length > 0;
 

@@ -1,15 +1,16 @@
 'use client';
 
+import { usePermissions } from '@/hooks/use-permissions';
 import { DailyLiabilityView, Gstr9View, Gstr9cView } from '@/components/hospital/gst/gst-report-views-annual';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import { AlertTriangle, FileSpreadsheet, Info, Loader2 } from 'lucide-react';
+import { AlertTriangle, FileSpreadsheet, Info, Loader2, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuthStore } from '@/stores/auth-store';
 import { useGstProfile, SANDBOX_LABEL } from '@/hooks/use-gst-profile';
 import type { GstReportQuery } from '@/hooks/use-gst-reports';
-import { Provenance, setPdfReportContext } from '@/components/hospital/gst/gst-report-shell';
+import { OPEN_GST_REPORT_EVENT, Provenance, setPdfReportContext } from '@/components/hospital/gst/gst-report-shell';
 import {
   AdvancesView, B2bRegisterView, B2cSummaryView, CreditNoteView, ExemptTurnoverView,
   Gstr1View, Gstr3bView, HsnSummaryView, RateSummaryView, SalesRegisterView,
@@ -136,10 +137,38 @@ function shiftMonth(from: string, months: number) {
   return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
 }
 
+/**
+ * Item 224: GST reports are for the Hospital Admin and Hospital Manager only.
+ * The server refuses everyone else too; this keeps them off the page.
+ */
 export default function GstReportsPage() {
+  const { runsHospital } = usePermissions();
+  if (!runsHospital()) {
+    return (
+      <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+        <ShieldAlert className="mx-auto h-8 w-8 text-on-surface-variant/50" />
+        <p className="text-sm text-on-surface-variant">Only the Hospital Admin or Hospital Manager can open GST reports.</p>
+      </div>
+    );
+  }
+  return <GstReportsContent />;
+}
+
+function GstReportsContent() {
   const [period, setPeriod] = useState(defaultPeriod);
   const [selected, setSelected] = useState(ALL[0].ref);
   const [sixDigit, setSixDigit] = useState(false);
+  // A report can send the user to another one, e.g. A-3 'Edit SAC code' → C-10.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const ref = (e as CustomEvent<string>).detail;
+      if (!ALL.some((r) => r.ref === ref)) return;
+      setSelected(ref);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener(OPEN_GST_REPORT_EVENT, open);
+    return () => window.removeEventListener(OPEN_GST_REPORT_EVENT, open);
+  }, []);
   const user = useAuthStore((s) => s.user);
   // Three states, not two (gap item 284): while the settings load the page
   // must not announce "not registered", and a failed read is not the same as

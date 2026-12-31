@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@/lib/api';
 import { toInputDateStr } from '@/lib/date-utils';
 import { formatINR } from '@/lib/money';
-import { Download, Loader2 } from 'lucide-react';
+import { Download, Loader2, ShieldAlert } from 'lucide-react';
+import { usePermissions } from '@/hooks/use-permissions';
 import {
   reportCategories, allReports, type Row, type ReportColumn, type ReportConfig,
 } from './report-catalog';
@@ -323,6 +324,19 @@ function OpenReportFromUrl({ onOpen }: { onOpen: (r: ReportConfig) => void }) {
 
 export default function ReportsPage() {
   const [activeReport, setActiveReport] = useState<ReportConfig | null>(null);
+  const { runsHospital } = usePermissions();
+
+  // Item 224: reports are for the Hospital Admin and Hospital Manager only. The
+  // sidebar hides the link from other staff; this stops a typed or bookmarked
+  // address too.
+  if (!runsHospital()) {
+    return (
+      <div className="mx-auto max-w-lg space-y-3 py-16 text-center">
+        <ShieldAlert className="mx-auto h-8 w-8 text-on-surface-variant/50" />
+        <p className="text-sm text-on-surface-variant">Only the Hospital Admin or Hospital Manager can open reports.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in-up">

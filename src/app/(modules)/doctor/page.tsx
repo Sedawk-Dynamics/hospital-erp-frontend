@@ -11,7 +11,8 @@ import { AppointmentStatsRow } from '@/components/hospital/appointment-stats-row
 import { PatientTagFilter } from '@/components/hospital/patient-tag-filter';
 import { PatientCategoryIndicators } from '@/components/doctor/patient-category-indicators';
 import { DoctorActionButtons } from '@/components/doctor/doctor-action-buttons';
-import { useDoctorAppointments, useDoctorAppointmentStats, useUpdateAppointmentStatus, useDoctorOTRequests } from '@/hooks/use-doctor';
+import { useDoctorAppointments, useDoctorAppointmentStats, useUpdateAppointmentStatus, useDoctorOTRequests, useDoctorProfile } from '@/hooks/use-doctor';
+import { OpdQueuePanel } from '@/components/hospital/opd-queue/opd-queue-panel';
 import { useAuthStore } from '@/stores/auth-store';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -147,6 +148,9 @@ export default function DoctorHomePage() {
   const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>('today');
   const [telemedicineActive, setTelemedicineActive] = useState(false);
+  // Item 024: the doctor's own OPD token line, shown on the Today view.
+  const { data: doctorProfile } = useDoctorProfile();
+  const [queueOpen, setQueueOpen] = useState(true);
 
   const statusFilter = statusFilterMap[activeStatFilter];
 
@@ -276,6 +280,22 @@ export default function DoctorHomePage() {
 
       {/* Alerts Panel */}
       <AlertsPanel pendingOTCount={pendingOTCount} />
+
+      {/* Item 024: My OPD queue — call next, skip, recall, no-show */}
+      {viewMode === 'today' && doctorProfile?.id && (
+        <section className="rounded-xl bg-surface-container-lowest p-5 shadow-sanctuary">
+          <button
+            type="button"
+            onClick={() => setQueueOpen((o) => !o)}
+            aria-expanded={queueOpen}
+            className="mb-1 flex w-full items-center justify-between text-left"
+          >
+            <span className="font-headline text-base font-bold text-on-surface">My OPD queue</span>
+            <span className="font-label text-xs text-on-surface-variant">{queueOpen ? 'Hide' : 'Show'}</span>
+          </button>
+          {queueOpen && <OpdQueuePanel doctorId={doctorProfile.id} mode="doctor" />}
+        </section>
+      )}
 
       {/* Patient categories + Stats row — only for Today view */}
       {viewMode === 'today' && (

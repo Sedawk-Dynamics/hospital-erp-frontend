@@ -194,7 +194,7 @@ export function useDeskTodayAppointments(patientId: string | null | undefined, e
  * How each status reaches checked-in. The server only allows one step at a
  * time (booked → confirmed → checked_in), so a booking is confirmed first.
  */
-const CHECK_IN_STEPS: Record<string, string[]> = {
+export const CHECK_IN_STEPS: Record<string, string[]> = {
   pending_payment: ['confirmed', 'checked_in'],
   booked: ['confirmed', 'checked_in'],
   confirmed: ['checked_in'],
@@ -237,6 +237,21 @@ export async function issueToken(apt: DeskAppointment): Promise<IssuedToken> {
     return { tokenNumber, alreadyHadToken, checkedIn: false, checkInError };
   }
   return { tokenNumber, alreadyHadToken, checkedIn: steps.length > 0 || apt.status === 'checked_in' };
+}
+
+/**
+ * Check a walk-in in once they are booked and billed: read where the
+ * appointment is now (paid → confirmed, unpaid → booked) and step it to
+ * checked in. Returns the status it ended on.
+ */
+export async function checkInAppointment(appointmentId: string, knownStatus?: string): Promise<string> {
+  const now = await apiGet<{ status: string }>(`/appointments/${appointmentId}`);
+  let status = now.data?.status ?? knownStatus ?? '';
+  for (const next of CHECK_IN_STEPS[status] ?? []) {
+    await apiPatch(`/appointments/${appointmentId}/status`, { status: next });
+    status = next;
+  }
+  return status;
 }
 
 export function useIssueToken() {

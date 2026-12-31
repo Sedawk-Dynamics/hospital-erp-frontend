@@ -11,6 +11,7 @@ import { canOpenModule, getAutoRouteForRole } from '@/config/role-modules';
 import { ModuleSidebar } from '@/components/layout/module-sidebar';
 import { ModuleHeader } from '@/components/layout/module-header';
 import { SupportAssistantWidget } from '@/components/ai/support-assistant-widget';
+import { StaffNoticeBanner } from '@/components/layout/staff-notice-banner';
 import { useAuthStore } from '@/stores/auth-store';
 import { useClinicStore } from '@/stores/clinic-store';
 import { useSidebarStore } from '@/stores/sidebar-store';
@@ -85,6 +86,8 @@ export default function ModulesLayout({
         <ModuleHeader />
         <main className="p-8 pt-4 sanctuary-scrollbar">
           <div className="animate-fade-in-up">
+            {/* #106: notices for this member of staff, after login. */}
+            <StaffNoticeBanner enabled={roleSlug !== 'patient'} />
             {denied && currentModule ? (
               <EmptyState
                 icon={ShieldOff}

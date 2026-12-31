@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
-import { Search, ChevronLeft, User, Stethoscope, CalendarDays, Repeat } from 'lucide-react';
+import { Search, ChevronLeft, User, Stethoscope, CalendarDays, Repeat, ListOrdered } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/stores/auth-store';
+import { TokenSettingsDialog } from '@/components/hospital/opd-queue/token-settings-dialog';
 import { useRouter } from 'next/navigation';
 import { useDoctorsList } from '@/hooks/use-hospital';
 import { DoctorScheduleManager } from '@/components/shared/doctor-schedule-manager';
@@ -21,6 +24,14 @@ export default function DoctorSchedulesPage() {
   } | null>(null);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<AdminTab>('weekly');
+  // Item 024: only the Hospital Admin changes token settings (the server
+  // refuses anyone else; this only hides the button).
+  const user = useAuthStore((s) => s.user);
+  const roleSlugs = [...(user?.roles ?? []), user?.role?.slug, user?.role?.name]
+    .filter((r): r is string => !!r)
+    .map((r) => r.toLowerCase().replace(/[\s-]+/g, '_'));
+  const canEditTokens = roleSlugs.some((r) => r === 'admin' || r === 'super_admin' || r === 'hospital_manager');
+  const [tokenSettingsOpen, setTokenSettingsOpen] = useState(false);
 
   const doctors = (doctorsRaw || []).map((d) => ({
     id: d.id,
@@ -63,7 +74,14 @@ export default function DoctorSchedulesPage() {
               : 'Select a doctor to manage their weekly schedule, fees, and monthly calendar'}
           </p>
         </div>
+        {canEditTokens && !selectedDoctor && (
+          <Button variant="outline" className="ml-auto" onClick={() => setTokenSettingsOpen(true)}>
+            <ListOrdered className="h-4 w-4" />
+            Token settings
+          </Button>
+        )}
       </div>
+      <TokenSettingsDialog open={tokenSettingsOpen} onOpenChange={setTokenSettingsOpen} />
 
       {!selectedDoctor ? (
         /* ── Doctor List ── */

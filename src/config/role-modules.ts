@@ -110,6 +110,10 @@ const ROLE_MODULE_MAP: Record<string, ModuleKey[]> = {
   // back as role.slug, so it lands here instead of on every admin module (gap 178).
   counsellor: ['counsellor'],
 
+  // Item 025: Medical Records → the hospital portal (patients, merge, the
+  // self-registration form).
+  mrd_staff: ['hospital'],
+
   // Patient role → no module access (future patient portal)
   patient: [],
 };
@@ -213,6 +217,7 @@ const ROLE_PORTAL_LABEL: Record<string, string> = {
   blood_bank_staff: 'Blood Bank Portal',
   hr_staff: 'HR Portal',
   counsellor: 'Counsellor Portal',
+  mrd_staff: 'Medical Records Portal',
 
   // Patient
   patient: 'Patient Portal',

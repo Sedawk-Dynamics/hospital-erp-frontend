@@ -100,7 +100,8 @@ export function GlobalSearch() {
         href: runsHospital() ? '/hospital/settings/doctor-schedules' : null,
       }));
 
-    const reports: Result[] = allReports
+    // Item 224: only the Hospital Admin and Manager can open reports.
+    const reports: Result[] = (runsHospital() ? allReports : [])
       .filter((r) => r.label.toLowerCase().includes(needle) || r.category.toLowerCase().includes(needle))
       .slice(0, 5)
       .map((r) => ({

@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const apiPost = vi.fn();
 const apiPatch = vi.fn();
+const apiGet = vi.fn();
 vi.mock('@/lib/api', () => ({
-  apiGet: vi.fn(),
+  apiGet: (...a: unknown[]) => apiGet(...a),
   apiPost: (...a: unknown[]) => apiPost(...a),
   apiPatch: (...a: unknown[]) => apiPatch(...a),
 }));
 
-import { issueToken, needsToken, summariseDues, type DeskAppointment, type DeskBill } from './use-front-desk';
+import { checkInAppointment, issueToken, needsToken, summariseDues, type DeskAppointment, type DeskBill } from './use-front-desk';
 
 const bill = (over: Partial<DeskBill>): DeskBill => ({
   id: 'b',
@@ -132,5 +133,31 @@ describe('issueToken', () => {
     const r = await issueToken(apt({ status: 'checked_in' }));
     expect(apiPatch).not.toHaveBeenCalled();
     expect(r.checkedIn).toBe(true);
+  });
+});
+
+describe('checkInAppointment (walk-in, after billing)', () => {
+  beforeEach(() => {
+    apiGet.mockReset();
+    apiPatch.mockReset();
+    apiPatch.mockResolvedValue({});
+  });
+
+  it('checks in a paid walk-in from confirmed', async () => {
+    apiGet.mockResolvedValue({ data: { status: 'confirmed' } });
+    await expect(checkInAppointment('a1', 'booked')).resolves.toBe('checked_in');
+    expect(apiPatch.mock.calls).toEqual([['/appointments/a1/status', { status: 'checked_in' }]]);
+  });
+
+  it('steps an unpaid walk-in through confirmed, never booked → checked in', async () => {
+    apiGet.mockResolvedValue({ data: { status: 'booked' } });
+    await checkInAppointment('a1');
+    expect(apiPatch.mock.calls.map((c) => c[1].status)).toEqual(['confirmed', 'checked_in']);
+  });
+
+  it('leaves an appointment that is already checked in alone', async () => {
+    apiGet.mockResolvedValue({ data: { status: 'checked_in' } });
+    await checkInAppointment('a1');
+    expect(apiPatch).not.toHaveBeenCalled();
   });
 });

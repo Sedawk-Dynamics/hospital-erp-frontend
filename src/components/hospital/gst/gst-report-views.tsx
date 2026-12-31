@@ -1,13 +1,13 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { FileJson } from 'lucide-react';
+import { FileJson, Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/date-utils';
 import {
   Column, ExportButton, ExportableTable, Loading, ReportNotes, ReportTable, StatStrip, TieBack,
-  DrillThrough, exportCsv, exportXlsx, money, pct, plain, titleCase, exportPdf, exportAll, type Stat,
+  DrillThrough, exportCsv, exportXlsx, money, pct, plain, titleCase, exportPdf, exportAll, openGstReport, type Stat,
 } from './gst-report-shell';
 import type { GstReportQuery } from '@/hooks/use-gst-reports';
 import { gstStateName } from '@/lib/gst-states';
@@ -40,7 +40,7 @@ export function useStatDrill() {
     label: string,
     columns: Column<T>[],
     rows: T[],
-    opts: { sum?: (r: T) => number; loading?: boolean; note?: string } = {},
+    opts: { sum?: (r: T) => number; loading?: boolean; note?: string; actions?: ReactNode } = {},
   ): ReactNode {
     const total = opts.sum ? Math.round(rows.reduce((t, r) => t + Number(opts.sum!(r) ?? 0), 0) * 100) / 100 : null;
     const subtitle = opts.loading
@@ -54,6 +54,7 @@ export function useStatDrill() {
         subtitle={subtitle}
         columns={columns}
         rows={opts.loading ? [] : rows}
+        actions={opts.actions}
       />
     );
   }
@@ -139,6 +140,7 @@ const treatmentTone = (t: string | null) =>
 
 export function SalesRegisterView({ q }: { q: Q }) {
   const { data, isLoading } = R.useSalesRegister(q);
+  const notesQuery = R.useCreditNoteRegister(q);
   const rows = data?.rows ?? [];
   // Gap 282: a header total opens the lines behind it.
   const [focus, setFocus] = useState<string | null>(null);
@@ -175,22 +177,80 @@ export function SalesRegisterView({ q }: { q: Q }) {
     [],
   );
 
-  if (isLoading) return <Loading />;
+  const noteColumns: Column<R.CreditNoteRow>[] = useMemo(
+    () => [
+      { key: 'date', label: 'Date', cell: (n) => formatDate(n.issueDate), csv: (n) => formatDate(n.issueDate) },
+      { key: 'cn', label: 'Credit note', cell: (n) => n.creditNoteNumber, csv: (n) => n.creditNoteNumber },
+      { key: 'inv', label: 'Against invoice', cell: (n) => n.againstInvoiceNumber ?? n.againstBillNumber ?? '—', csv: (n) => n.againstInvoiceNumber ?? n.againstBillNumber ?? '' },
+      { key: 'patient', label: 'Patient', cell: (n) => n.patientName ?? '—', csv: (n) => n.patientName ?? '' },
+      {
+        key: 'reason', label: 'Reason',
+        cell: (n) => `${titleCase(n.reason)}${n.reasonNote ? ` — ${n.reasonNote}` : ''}${n.originalInRegister === false ? ' (sale already removed — not taken off again)' : ''}`,
+        csv: (n) => `${titleCase(n.reason)}${n.reasonNote ? ` — ${n.reasonNote}` : ''}`,
+      },
+      { key: 'value', label: 'Value (before tax)', align: 'right', cell: (n) => plain(n.taxableValue), csv: (n) => n.taxableValue },
+      { key: 'cgst', label: 'CGST', align: 'right', cell: (n) => plain(n.cgstAmount), csv: (n) => n.cgstAmount },
+      { key: 'sgst', label: 'SGST', align: 'right', cell: (n) => plain(n.sgstAmount), csv: (n) => n.sgstAmount },
+      { key: 'igst', label: 'IGST', align: 'right', cell: (n) => plain(n.igstAmount), csv: (n) => n.igstAmount },
+      { key: 'total', label: 'Amount', align: 'right', cell: (n) => plain(n.totalAmount), csv: (n) => n.totalAmount },
+    ],
+    [],
+  );
+
+  if (isLoading || notesQuery.isLoading) return <Loading />;
 
   const summary = data?.summary;
   const behind = linesBehind(focus, rows);
+  // Returns and other credit notes issued in the period. A note cancelling a
+  // voided sale that is already gone from this register is listed but not
+  // taken off again.
+  const notes = notesQuery.data?.rows ?? [];
+  const netted = notes.filter((n) => n.originalInRegister !== false);
+  const sumOf = (list: R.CreditNoteRow[], f: (n: R.CreditNoteRow) => number) =>
+    Math.round(list.reduce((t, n) => t + Number(f(n) ?? 0), 0) * 100) / 100;
+  const returnsValue = sumOf(netted, (n) => n.taxableValue);
+  const returnsTax = sumOf(netted, (n) => n.taxAmount);
+  const returnsTaxable = sumOf(netted, (n) => n.byTreatment?.taxable?.taxableValue ?? (n.taxAmount ? n.taxableValue : 0));
+  const netTaxable = Math.round((Number(summary?.taxableValue ?? 0) + returnsTaxable) * 100) / 100;
+  const netTurnover = Math.round((Number(summary?.totalTurnover ?? 0) + returnsValue) * 100) / 100;
 
   return (
     <div className="space-y-4">
       <StatStrip stats={turnoverStats(summary, { active: focus, pick: (l) => setFocus(focus === l ? null : l) })} />
-      <DrillThrough
-        open={!!focus}
-        onClose={() => setFocus(null)}
-        title={focus ? `${focus} — the lines behind it` : ''}
-        subtitle={`${behind.rows.length} line(s) from this register, adding up to ${money(behind.total)}`}
-        columns={columns}
-        rows={behind.rows}
+      {/* Returns: shown beside the sales, never mixed into the lines above. */}
+      <StatStrip
+        stats={[
+          {
+            label: 'Returns (credit notes)',
+            value: money(returnsValue),
+            tone: netted.length ? 'warn' : undefined,
+            hint: `${netted.length} note(s) · tax ${money(returnsTax)} · amount ${money(sumOf(netted, (n) => n.totalAmount))}`,
+            onClick: () => setFocus(focus === RETURNS_FOCUS ? null : RETURNS_FOCUS),
+            active: focus === RETURNS_FOCUS,
+          },
+          { label: 'Net taxable value', value: money(netTaxable), hint: `taxable ${money(summary?.taxableValue)} − returns ${money(Math.abs(returnsTaxable))}` },
+          { label: 'Net turnover', value: money(netTurnover), hint: `turnover ${money(summary?.totalTurnover)} − returns ${money(Math.abs(returnsValue))}` },
+        ]}
       />
+      {focus === RETURNS_FOCUS ? (
+        <DrillThrough
+          open
+          onClose={() => setFocus(null)}
+          title="Returns (credit notes) — the notes behind it"
+          subtitle={`${notes.length} credit note(s) issued in this period, adding up to ${money(returnsValue)} before tax`}
+          columns={noteColumns}
+          rows={notes}
+        />
+      ) : (
+        <DrillThrough
+          open={!!focus}
+          onClose={() => setFocus(null)}
+          title={focus ? `${focus} — the lines behind it` : ''}
+          subtitle={`${behind.rows.length} line(s) from this register, adding up to ${money(behind.total)}`}
+          columns={columns}
+          rows={behind.rows}
+        />
+      )}
       <p className="text-xs text-muted-foreground">
         {rows.length} line(s) · total tax {money(summary?.taxAmount)} · invoice value {money(summary?.invoiceValue)}
         {summary?.unclassifiedValue ? ` · ${money(summary.unclassifiedValue)} carries no treatment` : ''}
@@ -210,9 +270,25 @@ export function SalesRegisterView({ q }: { q: Q }) {
         />
       </div>
       <ReportTable columns={columns} rows={rows} />
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">Returns &amp; credit notes in this period</h3>
+            <p className="text-xs text-muted-foreground">
+              {notes.length} note(s) · value {money(returnsValue)} · tax {money(returnsTax)}. The sales lines above stay as billed; these reduce them.
+            </p>
+          </div>
+          <ExportButton {...exportAll('gst-sales-register-returns', noteColumns, notes, q)} disabled={!notes.length} />
+        </div>
+        <ReportTable columns={noteColumns} rows={notes} empty="No returns or credit notes in this period." />
+      </section>
     </div>
   );
 }
+
+/** The drill key for the returns card on A-1 (no sales line shares it). */
+const RETURNS_FOCUS = '__returns__';
 
 // ── A-2 ────────────────────────────────────────────────────────────────────
 
@@ -373,6 +449,11 @@ export function HsnSummaryView({ q }: { q: Q }) {
   const register = R.useSalesRegister({ ...q, sixDigit: undefined }, d.focus != null);
   if (isLoading) return <Loading />;
   const rows = data?.byCode ?? [];
+  // M-02: a 0% row carried no GST, so it is not 'taxable value'. Both groups
+  // are still Table 12 rows — they are only shown apart.
+  const isTaxFree = (r: (typeof rows)[number]) => r.taxFree ?? !(Number(r.ratePercent) > 0);
+  const taxedRows = rows.filter((r) => !isTaxFree(r));
+  const taxFreeRows = rows.filter(isTaxFree);
   const cols: Column<(typeof rows)[number]>[] = [
     { key: 'code', label: 'HSN / SAC', cell: (r) => r.hsnSac, csv: (r) => r.hsnSac },
     { key: 'desc', label: 'Description', cell: (r) => r.description, csv: (r) => r.description },
@@ -384,22 +465,69 @@ export function HsnSummaryView({ q }: { q: Q }) {
     { key: 'igst', label: 'IGST', align: 'right', cell: (r) => plain(r.igstAmount), csv: (r) => r.igstAmount },
     { key: 'tax', label: 'Total tax', align: 'right', cell: (r) => plain(r.taxAmount), csv: (r) => r.taxAmount },
   ];
+  // A 0% row has no tax to show, so its table is code, item, quantity and value.
+  const taxFreeCols: Column<(typeof rows)[number]>[] = [
+    cols[0], cols[1], cols[2], cols[3],
+    { key: 'value', label: 'Tax-free value', align: 'right', cell: (r) => plain(r.taxableValue), csv: (r) => r.taxableValue },
+  ];
+  const sum = (list: typeof rows) => list.reduce((t, r) => t + Number(r.taxableValue ?? 0), 0);
+  const taxableValue = data?.taxableTotals?.taxableValue ?? sum(taxedRows);
+  const taxFreeValue = data?.taxFreeTotals?.taxableValue ?? sum(taxFreeRows);
   const uncoded = (register.data?.rows ?? []).filter((l) => !(l.hsnSac ?? '').trim());
+  // M-02 issue 3: returns in the period, by the same code and rate as the sales.
+  const ret = data?.returns;
+  const returnRows = ret?.byCode ?? [];
+  const returnCols: Column<R.HsnReturnRow>[] = [
+    { key: 'code', label: 'HSN / SAC', cell: (r) => r.hsnSac, csv: (r) => r.hsnSac },
+    { key: 'desc', label: 'Description', cell: (r) => r.description, csv: (r) => r.description },
+    { key: 'qty', label: 'Qty returned', align: 'right', cell: (r) => r.quantity, csv: (r) => r.quantity },
+    { key: 'rate', label: 'Rate', align: 'right', cell: (r) => `${r.ratePercent}%`, csv: (r) => r.ratePercent },
+    { key: 'value', label: 'Value (before tax)', align: 'right', cell: (r) => plain(r.taxableValue), csv: (r) => r.taxableValue },
+    { key: 'cgst', label: 'CGST', align: 'right', cell: (r) => plain(r.cgstAmount), csv: (r) => r.cgstAmount },
+    { key: 'sgst', label: 'SGST', align: 'right', cell: (r) => plain(r.sgstAmount), csv: (r) => r.sgstAmount },
+    { key: 'igst', label: 'IGST', align: 'right', cell: (r) => plain(r.igstAmount), csv: (r) => r.igstAmount },
+    { key: 'tax', label: 'Total tax', align: 'right', cell: (r) => plain(r.taxAmount), csv: (r) => r.taxAmount },
+    { key: 'cn', label: 'Credit notes', cell: (r) => r.creditNotes.join(', '), csv: (r) => r.creditNotes.join(' ') },
+  ];
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const netTaxable = r2(Number(taxableValue) + Number(ret?.taxableTotals.taxableValue ?? 0));
+  const netTaxFree = r2(Number(taxFreeValue) + Number(ret?.taxFreeTotals.taxableValue ?? 0));
   const hsnDrills: Record<string, ReactNode> = {
     'Codes reported': d.lines('Codes reported', cols, rows, { sum: (r) => r.taxableValue }),
-    'Taxable value': d.lines('Taxable value', cols, rows, { sum: (r) => r.taxableValue }),
+    'Taxable value': d.lines('Taxable value', cols, taxedRows, { sum: (r) => r.taxableValue }),
+    'Tax-free value': d.lines('Tax-free value', taxFreeCols, taxFreeRows, { sum: (r) => r.taxableValue }),
+    'Returns (credit notes)': d.lines('Returns (credit notes)', returnCols, returnRows, { sum: (r) => r.taxableValue }),
     'Lines with NO code': d.lines('Lines with NO code', lineDrillCols, uncoded, {
       sum: (l) => l.taxableValue, loading: register.isLoading,
+      // M-02 issue 2: straight to the screen where the missing code is added.
+      actions: (
+        <Button size="sm" onClick={() => openGstReport('C-10')}>
+          <Pencil className="mr-1.5 h-3.5 w-3.5" />
+          Edit SAC code
+        </Button>
+      ),
     }),
   };
   return (
     <div className="space-y-4">
-      {/* Gap 282: 'Reporting digits' is a setting, not a total, so it has no drill. */}
       <StatStrip
         stats={d.wire([
-          { label: 'Codes reported', value: String(rows.length) },
-          { label: 'Reporting digits', value: `${data?.reportingDigits ?? 4}`, hint: '6 above ₹5 crore turnover' },
-          { label: 'Taxable value', value: money(data?.totals.taxableValue) },
+          {
+            label: 'Codes reported',
+            value: String(rows.length),
+            // Gap 282: the reporting digits are a setting, not a total.
+            hint: `${data?.reportingDigits ?? 4}-digit codes · 6 above ₹5 crore turnover`,
+          },
+          {
+            label: 'Taxable value',
+            value: money(taxableValue),
+            hint: `${taxedRows.length} row(s) with GST · tax ${money(data?.taxableTotals?.taxAmount ?? data?.totals.taxAmount)}`,
+          },
+          {
+            label: 'Tax-free value',
+            value: money(taxFreeValue),
+            hint: `${taxFreeRows.length} row(s) at 0% — nil-rated / exempt`,
+          },
           {
             label: 'Lines with NO code',
             value: String(data?.unclassified.count ?? 0),
@@ -408,19 +536,81 @@ export function HsnSummaryView({ q }: { q: Q }) {
           },
         ], hsnDrills)}
       />
+      {/* M-02 issue 3: returns beside the sales — the code rows above stay as billed. */}
+      <StatStrip
+        stats={d.wire([
+          {
+            label: 'Returns (credit notes)',
+            value: money(ret?.totals.taxableValue ?? 0),
+            tone: (ret?.noteCount ?? 0) > 0 ? 'warn' : undefined,
+            hint: `${ret?.noteCount ?? 0} note(s) · ${returnRows.length} code row(s) · tax ${money(ret?.totals.taxAmount ?? 0)}`,
+          },
+          {
+            label: 'Net taxable value',
+            value: money(netTaxable),
+            hint: `${money(taxableValue)} − returns ${money(Math.abs(Number(ret?.taxableTotals.taxableValue ?? 0)))}`,
+          },
+          {
+            label: 'Net tax-free value',
+            value: money(netTaxFree),
+            hint: `${money(taxFreeValue)} − returns ${money(Math.abs(Number(ret?.taxFreeTotals.taxableValue ?? 0)))}`,
+          },
+        ], hsnDrills)}
+      />
       {d.panel(hsnDrills)}
-      <div className="flex justify-end">
-        <ExportButton onClick={() => exportCsv('gst-hsn-summary', cols, rows, q)}
-          onExcel={() => exportXlsx('gst-hsn-summary', cols, rows, q)} onPdf={() => exportPdf('gst-hsn-summary', cols, rows, q)} disabled={!rows.length} />
-      </div>
-      <ReportTable columns={cols} rows={rows} />
-      {(data?.unclassified.count ?? 0) > 0 ? (
-        <ReportNotes
-          notes={[
-            `${data?.unclassified.count} line(s) worth ${money(data?.unclassified.totalAmount)} carry no HSN or SAC and are NOT in the table above. They cannot be reported in Table 12 — fix them in the Unmapped Items report.`,
-          ]}
-        />
-      ) : null}
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Taxable sales — GST charged</h3>
+          <ExportButton onClick={() => exportCsv('gst-hsn-summary-taxable', cols, taxedRows, q)}
+            onExcel={() => exportXlsx('gst-hsn-summary-taxable', cols, taxedRows, q)}
+            onPdf={() => exportPdf('gst-hsn-summary-taxable', cols, taxedRows, q)} disabled={!taxedRows.length} />
+        </div>
+        <ReportTable columns={cols} rows={taxedRows} />
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Tax-free sales — 0% (nil-rated / exempt)</h3>
+          <ExportButton onClick={() => exportCsv('gst-hsn-summary-tax-free', taxFreeCols, taxFreeRows, q)}
+            onExcel={() => exportXlsx('gst-hsn-summary-tax-free', taxFreeCols, taxFreeRows, q)}
+            onPdf={() => exportPdf('gst-hsn-summary-tax-free', taxFreeCols, taxFreeRows, q)} disabled={!taxFreeRows.length} />
+        </div>
+        <ReportTable columns={taxFreeCols} rows={taxFreeRows} />
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold">Returns by HSN / SAC — credit notes</h3>
+            <p className="text-xs text-muted-foreground">
+              Same code and rate as the sales rows above. A negative figure reduces that code&apos;s sales.
+            </p>
+          </div>
+          <ExportButton onClick={() => exportCsv('gst-hsn-summary-returns', returnCols, returnRows, q)}
+            onExcel={() => exportXlsx('gst-hsn-summary-returns', returnCols, returnRows, q)}
+            onPdf={() => exportPdf('gst-hsn-summary-returns', returnCols, returnRows, q)} disabled={!returnRows.length} />
+        </div>
+        <ReportTable columns={returnCols} rows={returnRows} empty="No returns or credit notes in this period." />
+      </section>
+
+      <ReportNotes
+        notes={[
+          ...((ret?.uncoded.count ?? 0) > 0
+            ? [`${ret?.uncoded.count} returned line(s) worth ${money(ret?.uncoded.taxableValue)} carry no HSN or SAC, so they are not on any code row above.`]
+            : []),
+          ...((ret?.unitemised.count ?? 0) > 0
+            ? [`${ret?.unitemised.count} older credit note(s) worth ${money(ret?.unitemised.taxableValue)} were saved without their lines, so their code is not known.`]
+            : []),
+          ...((ret?.notNetted ?? 0) > 0
+            ? [`${ret?.notNetted} credit note(s) are listed in A-6 but not taken off here: issued after the time limit, or the sale was already voided.`]
+            : []),
+          'GSTR-1 Table 12 lists both tables: taxable and tax-free rows together. They are shown apart here so the taxable value is only the sales that carried GST.',
+          ...((data?.unclassified.count ?? 0) > 0
+            ? [`${data?.unclassified.count} line(s) worth ${money(data?.unclassified.totalAmount)} carry no HSN or SAC and are NOT in either table. They cannot be reported in Table 12 — fix them in the Unmapped Items report.`]
+            : []),
+        ]}
+      />
     </div>
   );
 }

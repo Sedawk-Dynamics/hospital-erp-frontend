@@ -287,6 +287,26 @@ function AdmissionDialog({
     d ? `Dr. ${d.user?.firstName ?? ''} ${d.user?.lastName ?? ''}`.trim() : '';
 
 
+  /**
+   * Item 025: the server asks before it adds a second record on a number
+   * (or a name and date of birth) already on file. Ask the desk; on "yes" send
+   * it again as confirmed. A clash it will not allow (an ID number, a phone on
+   * another family's file) stops here with the server's own words.
+   */
+  const registerPatient = async (payload: Record<string, unknown>) => {
+    try {
+      return await apiPost<Patient>('/patients', payload);
+    } catch (err) {
+      const body = (err as { response?: { data?: { code?: string; message?: string; details?: { canRegisterAnyway?: boolean } } } })
+        ?.response?.data;
+      if (body?.code !== 'DUPLICATE_PATIENT') throw err;
+      if (body.details?.canRegisterAnyway && window.confirm(`${body.message}\n\nRegister this person as a new patient anyway?`)) {
+        return apiPost<Patient>('/patients', { ...payload, allowDuplicate: true });
+      }
+      throw new Error(body.message || 'This patient may already be registered');
+    }
+  };
+
   // Mutation: optionally register patient → create visit → create admission
   const admitMutation = useMutation({
     mutationFn: async () => {
@@ -307,7 +327,7 @@ function AdmissionDialog({
         if (newPatient.state.trim()) payload.state = newPatient.state.trim();
         if (newPatient.zipCode.trim()) payload.zipCode = newPatient.zipCode.trim();
 
-        const patientRes = await apiPost<Patient>('/patients', payload);
+        const patientRes = await registerPatient(payload);
         if (!patientRes.data?.id) throw new Error('Failed to register patient');
         patientId = patientRes.data.id;
       }
@@ -378,7 +398,7 @@ function AdmissionDialog({
       if (newPatient.city.trim()) payload.city = newPatient.city.trim();
       if (newPatient.state.trim()) payload.state = newPatient.state.trim();
       if (newPatient.zipCode.trim()) payload.zipCode = newPatient.zipCode.trim();
-      const res = await apiPost<Patient>('/patients', payload);
+      const res = await registerPatient(payload);
       if (!res.data?.id) throw new Error('Failed to register patient');
       return res.data;
     },

@@ -15,7 +15,7 @@ import {
   UserPlus, Search, Loader2, UserRound, Clock,
   CreditCard, Banknote, Smartphone, Building2,
   ChevronLeft, CheckCircle2, ArrowRight, Download,
-  CalendarCheck,
+  CalendarCheck, AlertTriangle,
 } from 'lucide-react';
 import {
   ID_PROOF_TYPES, ID_PROOF_VALUES, abhaProblem, formatAbhaInput, idNumberProblem, idProofLabel,
@@ -50,6 +50,7 @@ import {
 import { withPastFlag } from '@/lib/slots';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { apiPost, apiPatch, apiGet } from '@/lib/api';
+import { checkInAppointment } from '@/hooks/use-front-desk';
 import { useAuthStore } from '@/stores/auth-store';
 import type { Patient, Appointment, DoctorProfile } from '@/types';
 import { EmergencyIntakeDialog, type EmergencyIntakeDetails } from './emergency-intake-dialog';
@@ -249,7 +250,7 @@ interface DuplicateMatch {
    * What matched: the same name and date of birth, an ABHA number, an ID
    * proof, or (gap 031) a name spelt another way with the same date of birth.
    */
-  matchedOn: 'name_dob' | 'abha' | 'id_proof' | 'similar_name';
+  matchedOn: 'name_dob' | 'abha' | 'id_proof' | 'similar_name' | 'phone';
   /**
    * Two people can share a name and a birthday; they cannot share an ABHA or
    * Aadhaar number. When false the only ways on are "use this patient" or
@@ -265,6 +266,8 @@ const DUPLICATE_REASON: Record<DuplicateMatch['matchedOn'], string> = {
   id_proof: 'This ID number is already on this patient’s file at this hospital. If it was typed wrong, go back and correct it.',
   similar_name:
     'A patient with a similar name and the same date of birth is already registered here. If it is the same person, use their record; registering again would give them a second file.',
+  phone:
+    'This phone number is already on a patient’s file at this hospital. If it is the same person, use their record. If it is a family member, add them to that account instead.',
 };
 
 interface FrontDeskRegisterDialogProps {
@@ -360,6 +363,11 @@ export function FrontDeskRegisterDialog({
   // record is shown and they choose: use that patient, or register a second
   // person who genuinely does share a name and date of birth.
   const [duplicate, setDuplicate] = useState<DuplicateMatch | null>(null);
+  // #025: the number already belongs to patients here. The desk must either open
+  // one of them or say, in so many words, that this is a different person.
+  const [confirmCreateNew, setConfirmCreateNew] = useState(false);
+  // A refusal the desk can read on the form itself, not only in a passing toast.
+  const [formError, setFormError] = useState<string | null>(null);
   // Read synchronously on retry, so "Register anyway" does not depend on a
   // state update having landed first.
   const allowDuplicateRef = useRef(false);
@@ -411,6 +419,22 @@ export function FrontDeskRegisterDialog({
     setMode('existing');
     setDuplicate(null);
     toast.success(`Using ${[duplicate.firstName, duplicate.lastName].filter(Boolean).join(' ')} (${duplicate.mrn})`);
+  };
+
+  /** #025: the number matched patients already here — carry on with one of them. */
+  const openExistingProfile = (p: ExistingProfile) => {
+    setSelectedPatient({
+      id: p.id,
+      mrn: p.mrn,
+      firstName: p.firstName ?? '',
+      lastName: p.lastName ?? '',
+      phone: p.phone ?? phoneValue,
+      gender: p.gender ?? '',
+    } as unknown as Patient);
+    setPatientQuery(`${[p.firstName, p.lastName].filter(Boolean).join(' ')} (${p.mrn})`);
+    setMode('existing');
+    setFormError(null);
+    toast.success(`Using ${[p.firstName, p.lastName].filter(Boolean).join(' ')} (${p.mrn})`);
   };
 
   /** Two people really do share a name and a date of birth. */
@@ -481,7 +505,7 @@ export function FrontDeskRegisterDialog({
 
   const genderValue = watchPatient('gender');
   const phoneValue = watchPatient('phone') ?? '';
-  const relationshipValue = watchPatient('relationship') ?? 'child';
+  const relationshipValue = watchPatient('relationship');
   const idProofType = watchPatient('idProofType');
   const abhaValue = watchPatient('abhaNumber') ?? '';
   const abhaAddress = watchPatient('abhaAddress') ?? '';
@@ -645,6 +669,24 @@ export function FrontDeskRegisterDialog({
     return () => { cancelled = true; };
   }, [matchedUser, registeredHere]);
 
+  // Someone under this account is already registered here as the holder.
+  const selfTaken = existingProfiles.some((p) => p.isSelf || (p.relationship ?? 'self') === 'self');
+
+  // #025: a different number is a different question — ask it again.
+  useEffect(() => {
+    setConfirmCreateNew(false);
+    setFormError(null);
+  }, [phoneValue, matchedUser?.id]);
+
+  // The account already has patients here, so "self" is almost always taken and
+  // was the silent default the desk did not notice. Make them choose.
+  useEffect(() => {
+    if (registeredHere && selfTaken && watchPatient('relationship') === 'self') {
+      setPatientValue('relationship', undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registeredHere, selfTaken, matchedUser?.id]);
+
   // Clear slot when doctor or date changes
   useEffect(() => {
     setSelectedSlot(null);
@@ -729,6 +771,19 @@ export function FrontDeskRegisterDialog({
   // Registers the patient, then offers the next steps (doctor, token, fee) on
   // this same screen — see `registered` below.
   const handleRegisterNewPatient = async (data: PatientFormData) => {
+    setFormError(null);
+    // #025: the number is already on file here. Saving a new record needs the
+    // desk to say who this is and that it is not one of the people shown.
+    if (matchedUser && registeredHere) {
+      if (!data.relationship || (data.relationship === 'self' && selfTaken)) {
+        setFormError('Choose how this person is related to the account holder, or open the existing patient above.');
+        return;
+      }
+      if (existingProfiles.length > 0 && !confirmCreateNew) {
+        setFormError('This number is already on file here. Open the existing patient, or tick "This is a different person" to create a new one.');
+        return;
+      }
+    }
     try {
       setIsSubmitting(true);
       const resp = await apiPost<Patient>('/patients', buildPatientPayload(data));
@@ -747,11 +802,11 @@ export function FrontDeskRegisterDialog({
       // A duplicate is a question for the desk, not an error to dismiss.
       if (captureDuplicate(e, () => void handleRegisterNewPatient(data))) return;
       const placed = showServerFieldErrors(e);
-      toast.error(
-        placed
-          ? 'Some details need correcting — see the highlighted fields'
-          : getApiErrorMessage(e, 'Failed to register patient'),
-      );
+      const message = placed
+        ? 'Some details need correcting — see the highlighted fields'
+        : getApiErrorMessage(e, 'Failed to register patient');
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -846,15 +901,6 @@ export function FrontDeskRegisterDialog({
         // Queue token is optional
       }
 
-      // Step 4: If today's date, auto check-in
-      if (appointmentDate === toInputDateStr()) {
-        try {
-          await apiPatch(`/appointments/${appointment.id}/status`, { status: 'checked_in' });
-        } catch {
-          // Non-critical
-        }
-      }
-
       // Step 5: Billing — raise the consultation bill and, when the counter is
       // taking the money now, record the payment against it.
       //
@@ -883,6 +929,20 @@ export function FrontDeskRegisterDialog({
           `Appointment booked, but the bill could not be raised${why ? `: ${why}` : ' — collect payment from the queue.'}`,
           { duration: 12000 },
         );
+      }
+
+      // Step 4: a walk-in for today is here now — check them in. It runs after
+      // billing: before it the appointment is "booked", and booked cannot go
+      // straight to checked in, so this used to fail silently and every
+      // walk-in stayed "confirmed". Step through from wherever it is now
+      // (paid → confirmed, unpaid → booked), as the front desk does.
+      if (appointmentDate === toInputDateStr()) {
+        try {
+          await checkInAppointment(appointment.id, appointment.status);
+        } catch (checkInErr) {
+          // The booking, token and bill stand; the desk can check them in from the list.
+          toast.warning(`Booked, but the check-in did not go through: ${getApiErrorMessage(checkInErr, 'check them in from the list')}`);
+        }
       }
 
       // Invalidate queries
@@ -1396,7 +1456,7 @@ export function FrontDeskRegisterDialog({
                             <div className="space-y-1.5">
                               <Label className="text-xs">Relationship to account holder *</Label>
                               <Select
-                                value={relationshipValue}
+                                value={relationshipValue && !(relationshipValue === 'self' && selfTaken) ? relationshipValue : null}
                                 onValueChange={(v: string | null) => {
                                   if (v) setPatientValue('relationship', v as PatientFormData['relationship']);
                                 }}
@@ -1405,7 +1465,7 @@ export function FrontDeskRegisterDialog({
                                   <SelectValue placeholder="Select relationship" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {RELATIONSHIPS.filter((r) => r.value !== 'self').map((r) => (
+                                  {RELATIONSHIPS.filter((r) => r.value !== 'self' || !selfTaken).map((r) => (
                                     <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
                                   ))}
                                 </SelectContent>
@@ -1413,27 +1473,65 @@ export function FrontDeskRegisterDialog({
                             </div>
                           )}
 
-                          {/* Family members already under this account */}
+                          {/* #025: patients already on file here with this number.
+                              Shown as a possible duplicate the desk must answer:
+                              open one of them, or confirm a different person. */}
                           {profilesLoading ? (
                             <div className="flex items-center gap-2 text-[11px] text-on-surface-variant">
-                              <Loader2 className="h-3 w-3 animate-spin" /> Loading existing profiles…
+                              <Loader2 className="h-3 w-3 animate-spin" /> Checking who already has this number…
                             </div>
                           ) : existingProfiles.length > 0 ? (
-                            <div className="space-y-1">
-                              <p className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                                Already under this account ({existingProfiles.length})
+                            <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
+                              <p className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                Possible duplicate: this number is already on file here ({existingProfiles.length})
                               </p>
-                              <div className="flex flex-wrap gap-1.5">
+                              <ul className="space-y-1.5">
                                 {existingProfiles.map((p) => (
-                                  <span
+                                  <li
                                     key={p.id}
-                                    className="inline-flex items-center gap-1 rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-medium"
+                                    className="flex items-center justify-between gap-2 rounded-md bg-surface px-2.5 py-1.5"
                                   >
-                                    {[p.firstName, p.lastName].filter(Boolean).join(' ')}
-                                    <span className="text-on-surface-variant">· {p.relationship ?? 'self'}</span>
-                                  </span>
+                                    <div className="min-w-0 text-xs">
+                                      <p className="truncate font-semibold text-on-surface">
+                                        {[p.firstName, p.lastName].filter(Boolean).join(' ')}
+                                      </p>
+                                      <p className="text-[11px] text-on-surface-variant">
+                                        {p.mrn}
+                                        {p.gender ? ` · ${p.gender}` : ''}
+                                        {` · ${p.relationship ?? 'self'}`}
+                                      </p>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                      <a
+                                        href={`/hospital/patients/${p.id}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+                                      >
+                                        View file
+                                      </a>
+                                      <Button type="button" size="sm" variant="outline" onClick={() => openExistingProfile(p)}>
+                                        Open existing patient
+                                      </Button>
+                                    </div>
+                                  </li>
                                 ))}
-                              </div>
+                              </ul>
+                              {registeredHere && (
+                                <label className="flex cursor-pointer items-start gap-2 pt-0.5 text-xs text-on-surface">
+                                  <input
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+                                    checked={confirmCreateNew}
+                                    onChange={(e) => { setConfirmCreateNew(e.target.checked); setFormError(null); }}
+                                  />
+                                  <span>
+                                    <span className="font-semibold">This is a different person</span> — create a new
+                                    patient under this account (for example a family member sharing the number).
+                                  </span>
+                                </label>
+                              )}
                             </div>
                           ) : null}
                         </div>
@@ -1757,6 +1855,13 @@ export function FrontDeskRegisterDialog({
                     {patientErrors.consentGiven && (
                       <p className="pl-7 text-xs text-destructive">{patientErrors.consentGiven.message}</p>
                     )}
+                  </div>
+                )}
+
+                {formError && (
+                  <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{formError}</span>
                   </div>
                 )}
 

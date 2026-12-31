@@ -196,6 +196,13 @@ export const ROLE_PERMISSIONS: Record<string, PermissionDef[]> = {
 
   // Gap #200/#298: mirrors the backend counsellor role — Counsellor Home only,
   // plus patients:read for the New Session patient picker.
+  // Item 025: mirrors the backend mrd_staff role.
+  mrd_staff: [
+    { module: 'patients', action: 'read' }, { module: 'patients', action: 'update' },
+    { module: 'admissions', action: 'read' }, { module: 'admissions', action: 'update' },
+    { module: 'appointments', action: 'read' }, { module: 'visits', action: 'read' },
+    { module: 'audit_logs', action: 'read' },
+  ],
   counsellor: [
     { module: 'counselling', action: 'read' }, { module: 'counselling', action: 'create' }, { module: 'counselling', action: 'update' },
     { module: 'patients', action: 'read' },
@@ -288,6 +295,12 @@ export function usePermissions() {
       return HOSPITAL_RUNNER_ROLES.includes(roleSlug);
     }
 
+    /** Item 025: keeps the patient files — the hospital runners and Medical
+     *  Records (MRD). Merges duplicates and edits the self-registration form. */
+    function keepsRecords(): boolean {
+      return runsHospital() || roleSlug === 'mrd_staff';
+    }
+
     /** Is any doctor specialization or generic doctor */
     function isDoctor(): boolean {
       return roleSlug === 'doctor' || DOCTOR_SPECIALIZATIONS.includes(roleSlug);
@@ -310,6 +323,7 @@ export function usePermissions() {
       canAccess,
       isAdmin,
       runsHospital,
+      keepsRecords,
       isDoctor,
       isNurse,
       isFrontDesk,

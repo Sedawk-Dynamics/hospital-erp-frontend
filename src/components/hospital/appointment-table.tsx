@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { StatusProgression } from './status-progression';
+import { TokenStatusBadge } from './opd-queue/token-status-badge';
 import { TempPatientActions, isTemporaryPatient } from '@/components/hospital/temp-patient-actions';
 import {
   AppointmentRowActions,
@@ -75,11 +76,12 @@ export function AppointmentTable({
 }: AppointmentTableProps) {
   const [tokenOf] = useState(() => (apt: Appointment) => {
     const a = apt as unknown as {
-      tokenNumber?: number;
-      queueTokens?: Array<{ tokenNumber: number }>;
+      tokenNumber?: number | string;
+      queueTokens?: Array<{ tokenNumber: number | string; status?: string }>;
     };
     const n = a.tokenNumber ?? a.queueTokens?.[0]?.tokenNumber;
-    return n ? `#${n}` : '-';
+    // Item 024: the token's own status (waiting, called, skipped...) sits under it.
+    return { label: n ? `#${n}` : '-', status: a.queueTokens?.[0]?.status ?? null };
   });
 
   if (isLoading) {
@@ -149,9 +151,12 @@ export function AppointmentTable({
                   <tr key={apt.id} className="group hover:bg-surface-container-low transition-colors">
                     {showToken && (
                       <td className="px-4 py-4">
-                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 font-label text-sm font-bold text-primary">
-                          {tokenOf(apt)}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="inline-flex h-8 min-w-8 items-center justify-center whitespace-nowrap rounded-lg bg-primary/10 px-1.5 font-label text-sm font-bold text-primary">
+                            {tokenOf(apt).label}
+                          </span>
+                          <TokenStatusBadge status={tokenOf(apt).status} />
+                        </div>
                       </td>
                     )}
 

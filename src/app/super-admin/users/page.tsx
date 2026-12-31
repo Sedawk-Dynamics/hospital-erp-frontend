@@ -35,6 +35,7 @@ const ROLE_COLORS: Record<string, string> = {
   accountant: 'bg-orange-500/10 text-orange-600',
   cashier: 'bg-yellow-500/10 text-yellow-700',
   counsellor: 'bg-teal-500/10 text-teal-600',
+  mrd_staff: 'bg-slate-500/10 text-slate-700',
   ward_manager: 'bg-violet-500/10 text-violet-600',
   ot_manager: 'bg-rose-500/10 text-rose-600',
   staff: 'bg-slate-500/10 text-slate-600',
