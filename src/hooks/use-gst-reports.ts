@@ -154,12 +154,38 @@ export const useRateSummary = (q: GstReportQuery, on = true) =>
     };
   }>('rate-summary', '/gst/reports/rate-summary', q, on);
 
+export interface HsnReturnTotals {
+  count: number; quantity: number; taxableValue: number; cgstAmount: number; sgstAmount: number;
+  igstAmount: number; cessAmount: number; taxAmount: number; totalAmount: number;
+}
+export interface HsnReturnRow {
+  hsnSac: string; description: string; ratePercent: number; taxFree: boolean; creditNotes: string[];
+  lines: number; quantity: number; taxableValue: number; cgstAmount: number; sgstAmount: number;
+  igstAmount: number; cessAmount: number; taxAmount: number; totalAmount: number;
+}
+export interface HsnReturns {
+  noteCount: number;
+  notNetted: number;
+  byCode: HsnReturnRow[];
+  totals: HsnReturnTotals;
+  taxableTotals: HsnReturnTotals;
+  taxFreeTotals: HsnReturnTotals;
+  uncoded: HsnReturnTotals;
+  unitemised: HsnReturnTotals;
+}
+
 export const useHsnSummary = (q: GstReportQuery, on = true) =>
   useReport<{
     period: GstPeriod;
     reportingDigits: number;
-    byCode: Array<TaxTotals & { hsnSac: string; description: string; ratePercent: number; quantity: number }>;
+    byCode: Array<TaxTotals & { hsnSac: string; description: string; ratePercent: number; quantity: number; taxFree?: boolean }>;
     totals: TaxTotals;
+    /** M-02: only the rows that carried GST (rate above 0%). */
+    taxableTotals?: TaxTotals;
+    /** M-02: the 0% rows — nil-rated, exempt and non-GST sales. */
+    taxFreeTotals?: TaxTotals;
+    /** M-02 issue 3: the period's returns by the same code and rate (negative = reduction). */
+    returns?: HsnReturns;
     unclassified: TaxTotals;
   }>('hsn-summary', '/gst/reports/hsn-summary', q, on);
 
@@ -220,6 +246,8 @@ export interface CreditNoteRow {
   noteType?: string;
   /** False for the cancellation of a voided sale already gone from A-1. */
   originalInRegister?: boolean;
+  /** The note split by the kind of supply it reduces (negative = reduction). */
+  byTreatment?: Partial<Record<'taxable' | 'exempt' | 'nil_rated' | 'non_gst' | 'zero_rated', TaxTotals>>;
 }
 export const useCreditNoteRegister = (q: GstReportQuery, on = true) =>
   useReport<{

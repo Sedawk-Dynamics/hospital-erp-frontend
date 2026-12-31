@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useAuthStore } from '@/stores/auth-store';
 import { useGstProfile, SANDBOX_LABEL } from '@/hooks/use-gst-profile';
 import type { GstReportQuery } from '@/hooks/use-gst-reports';
-import { Provenance, setPdfReportContext } from '@/components/hospital/gst/gst-report-shell';
+import { OPEN_GST_REPORT_EVENT, Provenance, setPdfReportContext } from '@/components/hospital/gst/gst-report-shell';
 import {
   AdvancesView, B2bRegisterView, B2cSummaryView, CreditNoteView, ExemptTurnoverView,
   Gstr1View, Gstr3bView, HsnSummaryView, RateSummaryView, SalesRegisterView,
@@ -140,6 +140,17 @@ export default function GstReportsPage() {
   const [period, setPeriod] = useState(defaultPeriod);
   const [selected, setSelected] = useState(ALL[0].ref);
   const [sixDigit, setSixDigit] = useState(false);
+  // A report can send the user to another one, e.g. A-3 'Edit SAC code' → C-10.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const ref = (e as CustomEvent<string>).detail;
+      if (!ALL.some((r) => r.ref === ref)) return;
+      setSelected(ref);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener(OPEN_GST_REPORT_EVENT, open);
+    return () => window.removeEventListener(OPEN_GST_REPORT_EVENT, open);
+  }, []);
   const user = useAuthStore((s) => s.user);
   // Three states, not two (gap item 284): while the settings load the page
   // must not announce "not registered", and a failed read is not the same as
