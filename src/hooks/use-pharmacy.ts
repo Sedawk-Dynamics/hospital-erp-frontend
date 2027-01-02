@@ -1626,7 +1626,7 @@ export function usePharmacySale(billId: string | null) {
 
 // ── Counter-sale list + void (Transactions page) ──────────────
 
-export type PharmacySaleStatus = 'paid' | 'partially_paid' | 'pending' | 'cancelled';
+export type PharmacySaleStatus = 'paid' | 'partially_paid' | 'pending' | 'cancelled' | 'refunded';
 
 // One row in the counter-sale list (a pharmacy PH- invoice).
 export interface PharmacySaleListItem {

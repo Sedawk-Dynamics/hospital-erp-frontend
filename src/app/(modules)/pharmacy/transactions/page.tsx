@@ -68,6 +68,8 @@ const SALE_STATUS_BADGE: Record<PharmacySaleStatus, string> = {
   partially_paid: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
   pending: 'bg-blue-500/10 text-blue-600 border-blue-500/20',
   cancelled: 'bg-red-500/10 text-red-600 border-red-500/20',
+  // M-07: a settled bill whose items were all returned and refunded.
+  refunded: 'bg-slate-500/10 text-slate-600 border-slate-500/20',
 };
 
 // 344: an unpaid counter bill is money the counter still has to collect.
@@ -76,6 +78,8 @@ const SALE_STATUS_LABEL: Record<PharmacySaleStatus, string> = {
   partially_paid: 'part paid · to collect',
   pending: 'to collect',
   cancelled: 'cancelled',
+  // M-07: fully returned & refunded — settled, nothing to collect.
+  refunded: 'refunded',
 };
 
 // ============================================================
