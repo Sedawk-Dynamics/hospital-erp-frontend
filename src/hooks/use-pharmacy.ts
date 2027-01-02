@@ -1350,6 +1350,9 @@ export interface CreatePharmacySaleInput {
   admissionId?: string;
   /** G-4: a registered buyer — makes the sale a B2B tax invoice. */
   buyer?: { gstin: string; legalName: string; address?: string } | null;
+  /** M-06: the buyer's place of supply (two-digit GST state code). When it differs
+   *  from the hospital's state the sale is inter-state and carries IGST. */
+  placeOfSupplyStateCode?: string | null;
   // G7: split payment — overrides paymentMethod/amountPaid when present.
   payments?: PharmacyTenderInput[];
   // TTO — flags the sale as discharge / take-home medication (full packs).
@@ -1574,11 +1577,19 @@ export function useSalePreview(
   enabled = true,
   /** G-6: the patient, so an admitted patient's quote carries the exemption. */
   patientId?: string | null,
+  /** M-06: the buyer's state, so the quote shows IGST on an inter-state B2B sale. */
+  placeOfSupplyStateCode?: string | null,
 ) {
   return useQuery({
-    queryKey: ['pharmacy', 'sale-preview', items, patientId ?? null],
+    queryKey: ['pharmacy', 'sale-preview', items, patientId ?? null, placeOfSupplyStateCode ?? null],
     queryFn: async () =>
-      (await apiPost<SalePreview>('/pharmacy/sales/preview', { items, patientId: patientId || undefined })).data,
+      (
+        await apiPost<SalePreview>('/pharmacy/sales/preview', {
+          items,
+          patientId: patientId || undefined,
+          placeOfSupplyStateCode: placeOfSupplyStateCode || undefined,
+        })
+      ).data,
     enabled: enabled && items.length > 0,
     // The cart is the truth; a stale price is worse than none.
     staleTime: 0,

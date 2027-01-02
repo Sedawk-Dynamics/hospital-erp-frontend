@@ -30,6 +30,7 @@ import { NumberInput } from '@/components/ui/number-input';
 import { Button } from '@/components/ui/button';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { gstinProblem } from '@/lib/gstin';
+import { GST_STATES, gstStateName } from '@/lib/gst-states';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@/lib/api';
 import { toast } from 'sonner';
@@ -279,6 +280,9 @@ function PharmacyPOS() {
   const [buyerGstin, setBuyerGstin] = useState('');
   const [buyerName, setBuyerName] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
+  // M-06: the buyer's place of supply. Empty = follow the GSTIN's own state.
+  // A staff override (e.g. an over-the-counter pickup) wins over that default.
+  const [placeOfSupply, setPlaceOfSupply] = useState('');
   // G2: bill-level discount applied on top of any per-item discounts.
   const [billDiscPct, setBillDiscPct] = useState<string>('');
   // G7: split payment — when on, the bill is settled across multiple tenders.
@@ -750,9 +754,21 @@ function PharmacyPOS() {
         })),
     [cart],
   );
+  // M-06: a valid buyer GSTIN carries its own state in its first two digits. The
+  // place of supply defaults to that state, and a staff override wins over it.
+  // Empty for a B2C walk-in (no GSTIN), which stays the hospital's own state.
+  const buyerStateCode =
+    buyerGstin.trim().length >= 2 && !gstinProblem(buyerGstin) ? buyerGstin.trim().slice(0, 2) : '';
+  const posStateCode = buyerStateCode ? placeOfSupply || buyerStateCode : '';
   // G-6: the patient travels with the quote so an admitted patient's lines are
-  // priced with the same exemption the sale will apply.
-  const salePreview = useSalePreview(previewItems, previewItems.length > 0, selectedPatient?.id);
+  // priced with the same exemption the sale will apply. M-06: the place of supply
+  // travels too, so the quote shows IGST when the buyer is in another state.
+  const salePreview = useSalePreview(
+    previewItems,
+    previewItems.length > 0,
+    selectedPatient?.id,
+    posStateCode || undefined,
+  );
   const gst = salePreview.data?.totals;
   /**
    * The server's answer per line, so a cart row shows the rate it will actually
@@ -992,6 +1008,9 @@ function PharmacyPOS() {
           legalName: buyerName.trim(),
           address: buyerAddress.trim() || undefined,
         };
+        // M-06: the place of supply decides CGST+SGST vs IGST. Defaults to the
+        // GSTIN's own state; a staff override wins.
+        if (posStateCode) payload.placeOfSupplyStateCode = posStateCode;
       }
       const sale = await createSale.mutateAsync(payload);
       setReceiptSale(sale);
@@ -1012,6 +1031,7 @@ function PharmacyPOS() {
       setBuyerGstin('');
       setBuyerName('');
       setBuyerAddress('');
+      setPlaceOfSupply('');
       setPaymentMode('Cash');
       setCart([]);
       setActivePrescriptionId(null);
@@ -2154,6 +2174,35 @@ function PharmacyPOS() {
                       onChange={(e) => setBuyerAddress(e.target.value)}
                       className="h-9"
                     />
+                    {/* M-06: the place of supply decides CGST+SGST vs IGST. It
+                        defaults to the GSTIN's own state; change it for an
+                        over-the-counter pickup that stays intra-state. */}
+                    {buyerStateCode && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-muted-foreground">
+                          Place of supply (buyer&rsquo;s state)
+                        </label>
+                        <select
+                          value={placeOfSupply || buyerStateCode}
+                          onChange={(e) => setPlaceOfSupply(e.target.value)}
+                          className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                        >
+                          {GST_STATES.map((s) => (
+                            <option key={s.code} value={s.code}>
+                              {s.code} — {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-muted-foreground">
+                          {gst && Number(gst.igstAmount) > 0
+                            ? 'Inter-state supply → IGST'
+                            : 'Intra-state supply → CGST + SGST'}
+                          {placeOfSupply && placeOfSupply !== buyerStateCode
+                            ? ` · overriding GSTIN state (${buyerStateCode} — ${gstStateName(buyerStateCode) ?? ''})`
+                            : ''}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
